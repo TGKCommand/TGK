@@ -192,7 +192,7 @@ pre.sql{margin:0;padding:12px;background:#111827;color:#d1fae5;border-radius:6px
               workspace rows tgk_social_post_* (Social Publisher)                    - read only (reuse captions)
               anthropic-proxy edge function         - AI wording + web-search group discovery
    ==================================================================================================== */
-var TGK_GROUPOPS_VERSION = 'v1.0';
+var TGK_GROUPOPS_VERSION = 'v1.1';   /* v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
 var SB_URL = 'https://piamamighqiielfztgic.supabase.co';
 var SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';
 var GO_TRUST = /^https:\/\/([a-z0-9-]+\.)*tgkmotorsport\.com$|^https:\/\/tgkcommand\.github\.io$/i;
@@ -708,7 +708,7 @@ function viewGroups() {
   var f = S.gf, rows = filteredGroups();
   var h = '<div class="cd"><div class="ch">Group library <span class="n">' + rows.length + ' of ' + S.groups.length + '</span><span class="sp"></span>'
     + '<button class="bt sm" type="button" onclick="GO.importFinder()">Import from FB Group Finder</button><button class="bt sm" type="button" onclick="GO.importCsvOpen()">Import CSV</button><button class="bt sm" type="button" onclick="GO.exportCsv()">Export CSV</button>'
-    + '<button class="bt tl sm" type="button" onclick="GO.findOpen(\'\')">Find groups from Fitment</button><button class="bt p sm" type="button" onclick="GO.editGroup(\'\')">+ Add group</button></div>'
+    + '<button class="bt tl sm" type="button" onclick="GO.findOpen(\'\')">Find groups (make / model / chassis)</button><button class="bt p sm" type="button" onclick="GO.editGroup(\'\')">+ Add group</button></div>'
     + '<div class="bar"><input class="in q" id="gq" placeholder="Search name, link, platform, notes" value="' + esc(f.q) + '" oninput="GO.gq(this.value)"/>'
     + '<select class="in" onchange="GO.gset(\'platform\',this.value)">' + opts(allPlatforms(), f.platform, 'All platforms') + '</select>'
     + '<select class="in" onchange="GO.gset(\'state\',this.value)">' + opts([{ k: 'verified', l: 'Verified' }, { k: 'candidate', l: 'Candidate (to verify)' }, { k: 'dead', l: 'Dead' }], f.state, 'Any state') + '</select>'
@@ -1111,43 +1111,102 @@ GO.mq = function (v) { S.mf.q = v; var el = $('mx-rows'); if (!el) return render
 GO.mset = function (k, v) { S.mf[k] = v; render(); };
 
 /* ---------- find REAL groups from Fitment (AI web search; everything lands as a candidate until a person verifies it) ---------- */
-var FIND = { key: '', busy: false, results: null, err: '' };
-function platModels(key) {
-  var m = {}; S.fit.vehicles.forEach(function (v) { if (covKey(v) === key) { var k = v.make + ' ' + v.model; var o = m[k] = m[k] || { f: 9999, t: 0 }; o.f = Math.min(o.f, v.year_from || 9999); o.t = Math.max(o.t, v.year_to || 0); } });
-  return Object.keys(m).slice(0, 12).map(function (k) { return k + (m[k].t ? ' (' + (m[k].f === 9999 ? '' : m[k].f) + '-' + m[k].t + ')' : ''); });
+var FIND = { make: '', model: '', chassis: '', extra: '', plats: [], makes: [], manual: false, busy: false, results: null, err: '' };
+function fNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function findVehicles() {                                  /* Fitment vehicles that match what was typed (any box may be empty) */
+  var mk = fNorm(FIND.make), md = fNorm(FIND.model), ch = fNorm(FIND.chassis); if (!mk && !md && !ch) return [];
+  return S.fit.vehicles.filter(function (v) {
+    if (mk && fNorm(v.make) !== mk && fNorm(v.make).indexOf(mk) < 0) return false;
+    if (md) { var m = fNorm(v.model); if (!m || (m !== md && m.indexOf(md) < 0 && md.indexOf(m) < 0)) return false; }
+    if (ch) { var c = fNorm(v.chassis), p = fNorm(v.platform), k = fNorm(covKey(v)); if (c !== ch && p !== ch && k !== ch && !(ch.length >= 3 && (c.indexOf(ch) >= 0 || p.indexOf(ch) >= 0))) return false; }
+    return true;
+  });
+}
+function findResolve() {                                   /* which Fitment platforms the new groups get linked to */
+  if (FIND.manual) return;
+  var vs = findVehicles(), keys = uniq(vs.map(covKey));
+  if (keys.length && keys.length <= 8) { FIND.plats = keys; FIND.makes = []; }
+  else if (keys.length) { FIND.plats = []; FIND.makes = uniq(vs.map(function (v) { return v.make; })).slice(0, 3); }      /* too broad (e.g. only a make): treat as make-wide */
+  else { FIND.plats = (FIND.make && FIND.chassis) ? [(FIND.make + ' ' + FIND.chassis).trim()] : []; FIND.makes = (!FIND.chassis && FIND.make) ? [FIND.make] : []; }
+}
+function findLabel() { return [FIND.make, FIND.model, FIND.chassis].map(function (x) { return String(x || '').trim(); }).filter(Boolean).join(' '); }
+function findModels() {
+  var m = {}; findVehicles().forEach(function (v) { var k = [v.make, v.model, v.chassis && v.chassis !== v.model ? '(' + v.chassis + ')' : ''].filter(Boolean).join(' '); var o = m[k] = m[k] || { f: 9999, t: 0 }; o.f = Math.min(o.f, v.year_from || 9999); o.t = Math.max(o.t, v.year_to || 0); });
+  return Object.keys(m).slice(0, 14).map(function (k) { return k + (m[k].t ? ' ' + (m[k].f === 9999 ? '' : m[k].f) + '-' + m[k].t : ''); });
+}
+function findMatchHtml() {
+  var vs = findVehicles(), ms = findModels(), typed = findLabel();
+  var h = '<p class="hint" style="margin:0 0 8px">' + (!typed ? 'Type a make, model, chassis code, or any mix. You do not have to pick from the suggestions.' : vs.length ? 'Fitment has ' + vs.length + ' matching vehicle' + (vs.length > 1 ? 's' : '') + ': ' + esc(ms.join(', ')) + (vs.length > ms.length ? ' ...' : '') : 'Nothing in Fitment matches that - the search still runs on exactly what you typed.') + '</p>';
+  h += '<span class="lb">New groups get linked to</span><div class="chips">'
+    + FIND.plats.map(function (k) { return '<span class="chip">' + esc(k) + '<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.findLink(\'plat\',' + js(k) + ',0)">&times;</button></span>'; }).join('')
+    + FIND.makes.map(function (k) { return '<span class="chip">' + esc(k) + ' (all)<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.findLink(\'make\',' + js(k) + ',0)">&times;</button></span>'; }).join('')
+    + ((FIND.plats.length + FIND.makes.length) ? '' : '<span class="mu">nothing yet - they will be added unlinked and you can link them later</span>') + '</div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px;max-width:420px"><input class="in sm" style="flex:1" id="fd-link" list="fd-link-list" placeholder="Add a platform by hand" onkeydown="if(event.key===\'Enter\'){event.preventDefault();GO.findLink(\'plat\',this.value,1)}"/><button class="bt sm" type="button" onclick="GO.findLink(\'plat\',document.getElementById(\'fd-link\').value,1)">Add</button></div>';
+  return h;
 }
 function findBody() {
-  var cov = coverage().filter(function (r) { return r.n > 0 || r.s > 0 || r.gv || r.gc; }).sort(function (a, b) { return ((a.gv ? 1 : 0) - (b.gv ? 1 : 0)) || (b.s - a.s) || a.key.localeCompare(b.key); });
-  var h = '<div class="fr"><div class="fld" style="flex:3 1 260px"><label class="lb" for="fd-key">Platform (from Fitment; biggest uncovered demand first)</label><select class="in" id="fd-key" onchange="GO.findKey(this.value)">' + opt('', 'Choose a platform...', FIND.key)
-    + cov.map(function (r) { return opt(r.key, r.key + '  -  ' + r.n + ' parts, ' + r.s + ' searches, ' + (r.gv + r.gc) + ' groups', FIND.key); }).join('') + (FIND.key && !cov.some(function (r) { return r.key === FIND.key; }) ? opt(FIND.key, FIND.key, FIND.key) : '') + '</select></div>'
-    + '<div class="fld"><label class="lb" for="fd-extra">Extra words (optional)</label><input class="in" id="fd-extra" placeholder="e.g. owners, USA, parts for sale"/></div></div>';
-  if (FIND.key) { var ms = platModels(FIND.key); h += '<p class="hint" style="margin-top:-4px">Fitment says this platform covers: ' + (ms.length ? esc(ms.join(', ')) : 'no vehicles listed - the search will use the platform name only') + '</p>'; }
-  h += '<div class="note">This runs a live web search and only keeps links that look like real Facebook groups. Anything it finds is added as a <b>candidate</b>. It becomes usable after a person opens the link and presses Verify - that is what keeps made-up groups out.</div>';
-  if (FIND.busy) h += '<div class="empty"><span class="spin"></span> Searching the web for ' + esc(FIND.key) + ' groups&hellip; this takes 20-60 seconds.</div>';
+  var V = S.fit.vehicles, mk = fNorm(FIND.make);
+  var inMake = mk ? V.filter(function (v) { return fNorm(v.make) === mk; }) : V;
+  function dl(id, list) { return '<datalist id="' + id + '">' + uniq(list).sort().slice(0, 600).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>'; }
+  function box(id, k, label, ph, list) { return '<div class="fld"><label class="lb" for="' + id + '">' + label + '</label><input class="in" id="' + id + '" list="' + id + '-list" autocomplete="off" placeholder="' + ph + '" value="' + esc(FIND[k]) + '" oninput="GO.findType(\'' + k + '\',this.value)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();GO.findRun()}"/>' + (list ? dl(id + '-list', list) : '') + '</div>'; }
+  var h = '<div class="fr">' + box('fd-make', 'make', 'Make', 'Audi', V.map(function (v) { return v.make; }))
+    + box('fd-model', 'model', 'Model', 'S4', inMake.map(function (v) { return v.model; }))
+    + box('fd-chassis', 'chassis', 'Chassis / platform', 'B8', inMake.map(function (v) { return v.chassis; }).concat(inMake.map(function (v) { return v.platform; })))
+    + box('fd-extra', 'extra', 'Anything else', 'engine, years, region, for sale...', null) + '</div>'
+    + dl('fd-link-list', allPlatforms())
+    + '<div id="fd-match" style="margin-bottom:12px">' + findMatchHtml() + '</div>';
+  h += '<div class="note">This runs a live web search on what you typed and only keeps links that look like real Facebook groups. Anything it finds is added as a <b>candidate</b>. It becomes usable after a person opens the link and presses Verify - that is what keeps made-up groups out.</div>';
+  if (FIND.busy) h += '<div class="empty"><span class="spin"></span> Searching the web for ' + esc(findLabel() || FIND.extra) + ' groups&hellip; this takes 20-60 seconds.</div>';
   else if (FIND.err) h += '<div class="warn block" style="margin-top:12px">' + esc(FIND.err) + '</div>';
   else if (FIND.results) {
     var rs = FIND.results;
     h += '<div class="step" style="margin:16px 0 8px"><i>' + rs.length + '</i>Results</div>' + (rs.length ? '<div class="ov"><table><thead><tr><th style="width:30px"></th><th>Group</th><th>Members</th><th>Proof</th><th>Library</th></tr></thead><tbody>' + rs.map(function (r, i) {
       return '<tr><td><input type="checkbox" aria-label="Add ' + esc(r.name) + '" data-i="' + i + '"' + (r.pick ? ' checked' : '') + (r.have ? ' disabled' : '') + ' onchange="GO.findPick(' + i + ',this.checked)"/></td><td style="max-width:360px"><b>' + esc(r.name) + '</b><div style="font-size:11.5px"><a href="' + href(r.url) + '" target="_blank" rel="noopener">' + esc(normUrl(r.url)) + '</a></div>' + (r.why ? '<div class="mu" style="font-size:11.5px">' + esc(r.why) + '</div>' : '') + '</td><td class="nw">' + (r.members ? '~' + num(r.members) : '<span class="mu">?</span>') + '</td>'
         + '<td>' + (r.seen ? pill('g', 'Link seen in search results', 'This exact link came back from the web search') : pill('y', 'Link not confirmed', 'The AI named this link but it was not in the search results. Open it before trusting it.')) + '</td><td>' + (r.have ? pill('x', 'Already have it') : pill('b', 'New')) + '</td></tr>';
-    }).join('') + '</tbody></table></div>' : '<div class="empty">No Facebook group links came back for this platform. Try extra words, or add groups by hand.</div>');
+    }).join('') + '</tbody></table></div>' : '<div class="empty">No Facebook group links came back for that. Try fewer or different words, or add groups by hand.</div>');
   }
   return h;
 }
-function findPaint() {
+function findPaint(focusId) {
   var n = FIND.results ? FIND.results.filter(function (r) { return r.pick && !r.have; }).length : 0;
-  modal('Find groups from Fitment', findBody(), [{ label: 'Close' }, { label: FIND.results ? 'Search again' : 'Search the web', cls: 'tl', keep: true, fn: function () { GO.findRun(); return false; } }].concat(n ? [{ label: 'Add ' + n + ' as candidate' + (n > 1 ? 's' : ''), cls: 'p', keep: true, fn: function () { GO.findAdd(); return false; } }] : []), true);
+  modal('Find Facebook groups', findBody(), [{ label: 'Close' }, { label: FIND.results ? 'Search again' : 'Search the web', cls: 'tl', keep: true, fn: function () { GO.findRun(); return false; } }].concat(n ? [{ label: 'Add ' + n + ' as candidate' + (n > 1 ? 's' : ''), cls: 'p', keep: true, fn: function () { GO.findAdd(); return false; } }] : []), true);
+  var el = focusId && $(focusId); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} }
 }
-GO.findOpen = function (key) { FIND = { key: key || '', busy: false, results: null, err: '' }; findPaint(); if (!S.fit.loaded && !S.fit.loading) loadFitment().then(function () { if ($('fd-key')) findPaint(); }); };
-GO.findKey = function (k) { FIND.key = k; FIND.results = null; FIND.err = ''; findPaint(); };
-GO.findPick = function (i, on) { FIND.results[i].pick = !!on; var x = val('fd-extra'); findPaint(); if ($('fd-extra')) $('fd-extra').value = x; };
+GO.findOpen = function (key) {
+  FIND = { make: '', model: '', chassis: '', extra: '', plats: [], makes: [], manual: false, busy: false, results: null, err: '' };
+  if (key) {                                               /* opened from a platform row: pre-fill the boxes, still fully editable */
+    var vs = S.fit.vehicles.filter(function (v) { return covKey(v) === key; }), P = S.fit.plat[key];
+    FIND.make = (vs[0] && vs[0].make) || (P && P.make) || '';
+    var ch = uniq(vs.map(function (v) { return v.chassis || v.platform; }));
+    FIND.chassis = ch.length === 1 ? ch[0] : (FIND.make && key.toLowerCase().indexOf(FIND.make.toLowerCase() + ' ') === 0 ? key.slice(FIND.make.length + 1) : key);
+    if (!vs.length && !P) { FIND.make = ''; FIND.chassis = key; }
+    FIND.plats = [key]; FIND.manual = true;
+  }
+  findPaint(key ? '' : 'fd-make');
+  if (!S.fit.loaded && !S.fit.loading) loadFitment().then(function () { if ($('fd-make') && !FIND.busy) { var a = document.activeElement; findPaint(a && a.id); } });
+};
+var _findT = null;
+GO.findType = function (k, v) {                            /* typing never repaints the boxes, only the hint under them */
+  FIND[k] = v; if (k === 'extra') return;
+  FIND.manual = false;
+  clearTimeout(_findT); _findT = setTimeout(function () { findResolve(); var el = $('fd-match'); if (el) el.innerHTML = findMatchHtml(); }, 200);
+};
+GO.findLink = function (kind, k, add) {
+  k = String(k || '').trim(); if (!k) return; FIND.manual = true; var a = kind === 'plat' ? 'plats' : 'makes';
+  if (add) { if (FIND[a].indexOf(k) < 0) FIND[a].push(k); } else FIND[a] = FIND[a].filter(function (x) { return x !== k; });
+  var el = $('fd-match'); if (el) el.innerHTML = findMatchHtml();
+};
+GO.findPick = function (i, on) { FIND.results[i].pick = !!on; findPaint(); };
 GO.findRun = async function () {
-  if (FIND.busy) return; if (!FIND.key) { toast('Choose a platform first', 'bad'); return; }
-  var extra = val('fd-extra'), key = FIND.key, models = platModels(key);
+  if (FIND.busy) return; clearTimeout(_findT); findResolve();
+  var what = findLabel(), extra = String(FIND.extra || '').trim();
+  if (!what && !extra) { toast('Type a make, model or chassis to search for', 'bad'); if ($('fd-make')) $('fd-make').focus(); return; }
+  var models = findModels();
   FIND.busy = true; FIND.err = ''; FIND.results = null; findPaint();
   try {
-    var prompt = 'Use web search to find real, currently existing Facebook GROUPS (facebook.com/groups/...), not Pages, for owners and enthusiasts of this car platform: ' + key + '.'
-      + (models.length ? ' Models on this platform: ' + models.join('; ') + '.' : '') + (extra ? ' Extra focus: ' + extra + '.' : '')
+    var prompt = 'Use web search to find real, currently existing Facebook GROUPS (facebook.com/groups/...), not Pages, for owners and enthusiasts of: ' + (what || extra) + '.'
+      + (FIND.make ? ' Make: ' + FIND.make + '.' : '') + (FIND.model ? ' Model: ' + FIND.model + '.' : '') + (FIND.chassis ? ' Chassis / platform code: ' + FIND.chassis + '.' : '')
+      + (models.length ? ' Our catalog lists these matching vehicles: ' + models.join('; ') + '.' : '') + (extra && what ? ' Extra focus: ' + extra + '.' : '')
       + ' Run several different searches (owners group, enthusiasts, parts for sale / classifieds, regional). '
       + 'STRICT RULES: only list a group if its facebook.com/groups/ link appeared in your search results. Never invent, guess or build a link. Never estimate a member count - give a number only if a search result stated it, otherwise null. If you find nothing, return [].\n'
       + 'Answer ONLY with a JSON array, no other text: [{"name":"exact group name","url":"https://www.facebook.com/groups/...","members":number or null,"privacy":"public|private|unknown","why":"under 12 words: who it is for"}]. At most 12 groups.';
@@ -1164,12 +1223,13 @@ GO.findRun = async function () {
     out.sort(function (a, b) { return ((b.seen ? 1 : 0) - (a.seen ? 1 : 0)) || ((b.members || 0) - (a.members || 0)); });
     FIND.results = out;
   } catch (e) { FIND.err = 'The search did not finish: ' + (e.message || e); }
-  FIND.busy = false; if ($('modal').classList.contains('on')) { findPaint(); if ($('fd-extra')) $('fd-extra').value = extra; }
+  FIND.busy = false; if ($('modal').classList.contains('on')) findPaint();
 };
 GO.findAdd = async function () {
-  var rows = FIND.results.filter(function (r) { return r.pick && !r.have; }).map(function (r) { return { name: r.name, url: r.url, url_key: r.key, members: r.members, privacy: r.privacy, platforms: [FIND.key], state: 'candidate', source: 'ai', notes: (r.why ? r.why + '. ' : '') + (r.seen ? 'Link seen in web search results.' : 'Link NOT confirmed by the search - open it before trusting it.'), created_by: S.me || null }; });
+  var what = findLabel() || FIND.extra;
+  var rows = FIND.results.filter(function (r) { return r.pick && !r.have; }).map(function (r) { return { name: r.name, url: r.url, url_key: r.key, members: r.members, privacy: r.privacy, platforms: FIND.plats.slice(), makes: FIND.makes.slice(), state: 'candidate', source: 'ai', notes: 'Found by searching "' + what + '". ' + (r.why ? r.why + '. ' : '') + (r.seen ? 'Link seen in web search results.' : 'Link NOT confirmed by the search - open it before trusting it.'), created_by: S.me || null }; });
   if (!rows.length) return;
-  try { var got = await ins('go_groups', rows); got.forEach(function (g) { S.groups.push(g); }); reindex(); logIt('group_add', got.length + ' candidate(s) found for ' + FIND.key); closeModal(); S.gf = { q: '', platform: FIND.key, state: 'candidate', rule: '', sort: 'name', dir: 1 }; S.view = 'groups'; render(); toast(got.length + ' candidate' + (got.length > 1 ? 's' : '') + ' added. Verify them next.', 'ok', 4500); } catch (e) { fail(e, 'Could not add the groups'); }
+  try { var got = await ins('go_groups', rows); got.forEach(function (g) { S.groups.push(g); }); reindex(); logIt('group_add', got.length + ' candidate(s) found for ' + what); closeModal(); S.gf = { q: '', platform: '', state: 'candidate', rule: '', sort: 'name', dir: 1 }; S.view = 'groups'; render(); toast(got.length + ' candidate' + (got.length > 1 ? 's' : '') + ' added. Verify them next.', 'ok', 4500); } catch (e) { fail(e, 'Could not add the groups'); }
 };
 
 /* ---------- import from FB Group Finder (read only) ---------- */
