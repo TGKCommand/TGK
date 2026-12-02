@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TGK Motorsport - Group Ops</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet"/>
+<style>
+/* TGK Group Ops - styled to match the TGK ERP (light surfaces, teal + orange, DM Sans / JetBrains Mono, dark metallic top bar). ASCII-only source. */
+:root{--bg:#ffffff;--bg2:#f7f8fa;--bg3:#f0f2f5;--bd:#e2e6eb;--bd2:#c8cdd5;--tx:#111827;--tx2:#374151;--tx3:#565f6d;--teal:#0d9488;--teal-d:#0f766e;--teal-bg:rgba(13,148,136,.09);--teal-bd:rgba(13,148,136,.28);
+--or:#ea580c;--or-d:#c2410c;--green:#15803d;--red:#b91c1c;--amber:#92400e;--blue:#1d4ed8;--th:#e9ebee;--r:10px;--sans:'DM Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+html[data-theme="dark"]{--bg:#1b1e22;--bg2:#16191c;--bg3:#0f1113;--bd:#2c3136;--bd2:#3b4148;--tx:#eceef1;--tx2:#c9ced6;--tx3:#9aa3af;--teal:#2abfaa;--teal-d:#5fd6c5;--teal-bg:rgba(42,191,170,.12);--teal-bd:rgba(42,191,170,.35);
+--or:#ea580c;--or-d:#fb923c;--green:#4ade80;--red:#f87171;--amber:#fbbf24;--blue:#93c5fd;--th:#22262b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--sans);font-size:13px;line-height:1.45;color:var(--tx);background:var(--bg3);display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--teal-d)}
+.mono{font-family:var(--mono)}
+.mu{color:var(--tx3)}
+.sp{flex:1}
+.nw{white-space:nowrap}
+.hide{display:none!important}
+
+/* top bar */
+.tb,.kp{background:#2c3237 linear-gradient(180deg,rgba(255,255,255,.09),rgba(0,0,0,.2));color:#E4E9EC}
+.tb{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 20px;min-height:52px;border-bottom:2px solid rgba(42,191,170,.6)}
+.tb h1{margin:0;font-size:15px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.tb .s{font-size:12.5px;color:#9fb0b8}
+.tb .ver{font-family:var(--mono);font-size:11px;padding:2px 7px;border:1px solid rgba(255,255,255,.25);border-radius:4px;color:#BCC6CC}
+.tb .who{font-size:12px;color:#BCC6CC}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;padding:0 20px;background:var(--bg);border-bottom:1px solid var(--bd)}
+.tab{display:flex;align-items:center;gap:7px;padding:11px 14px;font-weight:600;color:var(--tx3);background:none;border:0;border-bottom:3px solid transparent;cursor:pointer}
+.tab:hover{color:var(--teal-d)}
+.tab.on{color:var(--teal-d);font-weight:700;border-bottom-color:var(--teal)}
+.tab .ct{font-family:var(--mono);font-size:10.5px;padding:1px 6px;border-radius:9px;background:var(--bg3);color:var(--tx3)}
+.tab .ct.hot{background:var(--or);color:#fff}
+.kp{display:flex;flex-wrap:wrap}
+.kp>div{flex:1 1 140px;padding:10px 20px;border-left:1px solid rgba(255,255,255,.18);min-width:0}
+.kp>div:first-child{border-left:0}
+.kl{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#BCC6CC}
+.kv{font-size:25px;font-weight:600;font-family:var(--mono);color:#EDF1F0;line-height:1.2}
+.ks{font-size:11.5px;color:#BCC6CC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#main{flex:1;overflow:auto;min-height:0}
+.bd{padding:16px 20px 60px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+
+/* cards + tables */
+.cd{background:var(--bg);border:1px solid var(--bd);border-radius:var(--r);min-width:0;flex:1 1 100%}
+.cd.half{flex:1 1 420px}
+.cd.third{flex:1 1 300px}
+.cd.two3{flex:2 1 560px}
+.ch{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--bd);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--tx2)}
+.ch .n{font-weight:500;letter-spacing:0;text-transform:none;color:var(--tx3);font-size:12px}
+.pd{padding:14px}
+.ov{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;padding:8px 12px;background:var(--th);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--tx2);white-space:nowrap;position:sticky;top:0}
+th.sort{cursor:pointer}
+td{padding:9px 12px;border-top:1px solid var(--bd);vertical-align:middle}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--bg2)}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+.empty{padding:28px 16px;text-align:center;color:var(--tx3)}
+.empty b{display:block;color:var(--tx);font-size:14px;margin-bottom:4px}
+
+/* pills / buttons / fields */
+.pl{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;border:1px solid;white-space:nowrap;line-height:1.5}
+.pl.g{background:rgba(22,163,74,.09);color:var(--green);border-color:rgba(22,163,74,.28)}
+.pl.o{background:rgba(234,88,12,.09);color:var(--or-d);border-color:rgba(234,88,12,.28)}
+.pl.r{background:rgba(220,38,38,.09);color:var(--red);border-color:rgba(220,38,38,.28)}
+.pl.y{background:rgba(217,119,6,.1);color:var(--amber);border-color:rgba(217,119,6,.32)}
+.pl.b{background:rgba(37,99,235,.09);color:var(--blue);border-color:rgba(37,99,235,.28)}
+.pl.x{background:var(--bg3);color:var(--tx3);border-color:var(--bd2)}
+.pl.t{background:var(--teal-bg);color:var(--teal-d);border-color:var(--teal-bd)}
+.bt{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 12px;border:1px solid var(--bd2);border-radius:6px;background:var(--bg);font-weight:600;font-size:12px;color:var(--tx);text-decoration:none;white-space:nowrap;cursor:pointer}
+.bt:hover{border-color:var(--teal)}
+.bt:disabled{opacity:.5;cursor:not-allowed}
+.bt.p{background:var(--or);border-color:var(--or);color:#fff}
+.bt.p:hover{background:#c2410c}
+.bt.tl{background:var(--teal-bg);border-color:var(--teal-bd);color:var(--teal-d)}
+.bt.dg{color:var(--red);border-color:rgba(220,38,38,.35)}
+.bt.sm{min-height:26px;padding:0 8px;font-size:11.5px}
+.tb .bt{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.28);color:#E4E9EC}
+.tb .bt.p{background:var(--or);border-color:var(--or);color:#fff}
+.in,select.in,textarea.in{width:100%;min-height:34px;padding:6px 10px;border:1px solid var(--bd2);border-radius:6px;background:var(--bg);color:var(--tx)}
+textarea.in{min-height:90px;resize:vertical;line-height:1.5}
+.in:focus{outline:2px solid var(--teal-bd);border-color:var(--teal)}
+.in.sm{min-height:28px;padding:3px 8px;font-size:12px;width:auto}
+.lb{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--tx3);margin:0 0 4px}
+.fld{margin-bottom:12px;min-width:0}
+.fr{display:flex;flex-wrap:wrap;gap:12px}
+.fr>.fld{flex:1 1 150px}
+.hint{font-size:11.5px;color:var(--tx3);margin-top:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--bd)}
+.bar .in{width:auto;flex:0 1 190px}
+.bar .in.q{flex:1 1 220px}
+.chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:12px;background:var(--bg3);border:1px solid var(--bd);font-size:11.5px;white-space:nowrap}
+.chip button{border:0;background:none;cursor:pointer;color:var(--tx3);padding:0 0 0 2px;font-size:13px;line-height:1}
+.day{display:inline-flex;width:34px;height:28px;align-items:center;justify-content:center;border:1px solid var(--bd2);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;background:var(--bg);color:var(--tx3);user-select:none}
+.day.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.av{display:inline-flex;width:24px;height:24px;border-radius:50%;align-items:center;justify-content:center;font-size:9.5px;font-weight:800;margin-right:-5px;border:2px solid var(--bg);background:#dde0e5;color:#374151}
+.av.member{background:#bbf7d0;color:#14532d}.av.requested{background:#fde68a;color:#78350f}.av.restricted{background:#fed7aa;color:#7c2d12}.av.banned,.av.removed{background:#fecaca;color:#7f1d1d}.av.left{background:#e5e7eb;color:#4b5563}
+
+/* task rows */
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--bd)}
+.row:first-child{border-top:0}
+.row>.pl{flex:none}
+.row>div.t{flex:1 1 240px;min-width:0}
+.row>div.t b{display:block}
+.row>div.t span{font-size:12px;color:var(--tx3)}
+.warn{display:flex;gap:8px;align-items:flex-start;padding:7px 10px;border-radius:6px;background:rgba(217,119,6,.1);border:1px solid rgba(217,119,6,.32);color:var(--amber);font-size:12px;margin-top:6px}
+.warn.block{background:rgba(220,38,38,.09);border-color:rgba(220,38,38,.28);color:var(--red)}
+.note{padding:10px 12px;border-radius:6px;background:var(--teal-bg);border:1px solid var(--teal-bd);color:var(--teal-d);font-size:12.5px}
+
+/* tracker board */
+.board{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding:14px;min-height:200px}
+.col{flex:1 1 205px;min-width:205px;background:var(--bg2);border:1px solid var(--bd);border-radius:8px}
+.col h3{margin:0;padding:9px 12px;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx2);display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--bd)}
+.col .list{padding:8px;display:flex;flex-direction:column;gap:8px;max-height:62vh;overflow:auto}
+.tc{background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:9px 10px;border-left:3px solid var(--bd2)}
+.tc.due{border-left-color:var(--or)}.tc.pending{border-left-color:#d97706}.tc.comment{border-left-color:var(--teal)}.tc.done{border-left-color:#16a34a}.tc.problem{border-left-color:#dc2626}
+.tc b{display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+.tc .m{font-size:11.5px;color:var(--tx3);margin:2px 0 7px}
+.tc .ac{display:flex;flex-wrap:wrap;gap:5px}
+
+/* membership matrix */
+.mx td,.mx th{padding:5px 6px;text-align:center}
+.mx td:first-child,.mx th:first-child{text-align:left;padding-left:12px;max-width:280px}
+.mc{display:inline-block;min-width:74px;padding:3px 6px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid var(--bd);background:var(--bg2);color:var(--tx3)}
+.mc.member{background:rgba(22,163,74,.12);color:var(--green);border-color:rgba(22,163,74,.3)}
+.mc.requested{background:rgba(217,119,6,.12);color:var(--amber);border-color:rgba(217,119,6,.32)}
+.mc.restricted{background:rgba(234,88,12,.12);color:var(--or-d);border-color:rgba(234,88,12,.3)}
+.mc.banned,.mc.removed{background:rgba(220,38,38,.12);color:var(--red);border-color:rgba(220,38,38,.3)}
+
+/* drawer + modal + toast */
+#shade{position:fixed;inset:0;background:rgba(15,17,19,.45);display:none;z-index:40}
+#shade.on{display:block}
+#drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100vw);background:var(--bg);border-left:1px solid var(--bd);z-index:41;transform:translateX(102%);transition:transform .18s;display:flex;flex-direction:column}
+#drawer.on{transform:none}
+.dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:2px solid var(--teal);font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:13px}
+.db{flex:1;overflow:auto;padding:16px}
+.df{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--bd);background:var(--bg2)}
+#modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:50;background:rgba(15,17,19,.5);padding:16px}
+#modal.on{display:flex}
+.mb{background:var(--bg);border-radius:var(--r);border:1px solid var(--bd);width:min(640px,100%);max-height:90vh;display:flex;flex-direction:column}
+.mb.wide{width:min(920px,100%)}
+.mb .db{padding:16px}
+#toast{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.tst{background:#1f2937;color:#fff;padding:9px 14px;border-radius:7px;font-size:12.5px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:80vw}
+.tst.ok{background:#0f766e}.tst.bad{background:#b91c1c}
+pre.sql{margin:0;padding:12px;background:#111827;color:#d1fae5;border-radius:6px;font-family:var(--mono);font-size:11px;line-height:1.5;max-height:340px;overflow:auto;white-space:pre}
+.step{display:flex;gap:10px;align-items:center;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--tx2)}
+.step i{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--teal);color:#fff;align-items:center;justify-content:center;font-style:normal;font-size:11px}
+.lvl{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--bd)}
+.lvl:first-child{border-top:0}
+.lvl .d{flex:1}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--bd2);border-top-color:var(--teal);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (max-width:640px){.bd{padding:12px 10px 60px}.tb,.tabs{padding-left:10px;padding-right:10px}.kp>div{flex:1 1 45%;padding:8px 12px}.kv{font-size:20px}}
+</style>
+</head>
+<body>
+<div class="tb">
+  <h1>Group Ops</h1><span class="s" id="tb-sub">Facebook groups: find, join, post, track</span>
+  <span class="sp"></span>
+  <span class="who" id="who">not signed in</span>
+  <button class="bt" type="button" onclick="GO.refresh(true)" title="Reload everything from the database">Refresh</button>
+  <button class="bt p" type="button" onclick="GO.go('planner')">+ New post</button>
+  <span class="ver" id="ver"></span>
+</div>
+<div class="tabs" id="tabs" role="tablist"></div>
+<div class="kp" id="kp"></div>
+<div id="main"><div class="bd" id="view"><div class="cd"><div class="empty"><span class="spin"></span> Loading Group Ops&hellip;</div></div></div></div>
+<div id="shade" onclick="GO.closeDrawer()"></div>
+<aside id="drawer" aria-label="Details"></aside>
+<div id="modal" role="dialog" aria-modal="true"></div>
+<div id="toast" aria-live="polite"></div>
+<script>
+/* ====================================================================================================
+   TGK GROUP OPS - single-file tool. Vanilla JS, global state, render() dispatch. ASCII-only source.
+   Opens inside the Command Center (like Fitment). The Command Center owns the sign-in; this file never
+   refreshes the token itself. It receives the token (postMessage AUTH_TOKEN) and asks for a fresh one
+   when it is close to expiring. Opened on its own it reads the same stored sign-in.
+
+   Talks to:  go_* tables (its own data)            - read + write, signed-in users only
+              fit_vehicles / fit_products / fitments / fit_search_report (Fitment)   - read only
+              team_members (Notes / ERP roster)     - read only
+              workspace row tgk_fbg_library (FB Group Finder library)                - read only (import)
+              workspace rows tgk_social_post_* (Social Publisher)                    - read only (reuse captions)
+              anthropic-proxy edge function         - AI wording + web-search group discovery
+   ==================================================================================================== */
+var TGK_GROUPOPS_VERSION = 'v1.0';
+var SB_URL = 'https://piamamighqiielfztgic.supabase.co';
+var SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';
+var GO_TRUST = /^https:\/\/([a-z0-9-]+\.)*tgkmotorsport\.com$|^https:\/\/tgkcommand\.github\.io$/i;
+var SET_ID = 'tgk_groupops_settings_v1';
+var SITE = 'https://tgkmotorsport.com';
+var SETUP_SQL = "-- =====================================================================\n-- TGK Group Ops - database setup (v1.0)\n-- Run this ONCE in Supabase: SQL Editor > New query > paste > Run.\n-- Safe to run again: every statement is \"if not exists\" / \"or replace\".\n-- It only CREATES new go_* tables. It does not touch any existing table.\n-- =====================================================================\n\ncreate extension if not exists pgcrypto;\n\n-- 1) Facebook groups -------------------------------------------------\ncreate table if not exists public.go_groups (\n  id                uuid primary key default gen_random_uuid(),\n  name              text not null,\n  url               text not null default '',\n  url_key           text unique,                       -- normalized link, stops duplicates\n  members           integer,\n  privacy           text not null default '',          -- 'public' | 'private' | ''\n  platforms         text[] not null default '{}',      -- Fitment platform keys, e.g. {\"Audi B8\",\"Audi B8.5\"}\n  makes             text[] not null default '{}',      -- make-wide groups, e.g. {\"Audi\"}\n  state             text not null default 'candidate', -- 'candidate' | 'verified' | 'dead'\n  source            text not null default 'manual',    -- 'manual' | 'finder' | 'ai' | 'csv'\n  vendors_allowed   text not null default 'unknown',   -- 'yes' | 'no' | 'unknown'\n  approval_required text not null default 'unknown',   -- 'yes' | 'no' | 'unknown'\n  link_policy       text not null default 'unknown',   -- 'post' | 'comment' | 'none' | 'unknown'\n  promo_days        integer[] not null default '{}',   -- 0=Sun .. 6=Sat; empty = any day\n  min_days_between  integer not null default 0,        -- 0 = no limit\n  max_per_week      integer not null default 0,        -- 0 = no limit\n  priority          integer not null default 2,        -- 1 high, 2 normal, 3 low\n  rules_text        text not null default '',          -- pasted group rules\n  notes             text not null default '',\n  finder_id         text,                              -- id of the same group in the FB Group Finder library\n  verified_at       timestamptz,\n  verified_by       text,\n  created_by        text,\n  created_at        timestamptz not null default now(),\n  updated_at        timestamptz not null default now()\n);\ncreate index if not exists go_groups_platforms_idx on public.go_groups using gin (platforms);\ncreate index if not exists go_groups_state_idx on public.go_groups (state);\n\n-- 2) Employees who post (their own real profiles) ----------------------\ncreate table if not exists public.go_employees (\n  email        text primary key,                       -- same email as team_members / Command Center sign-in\n  display_name text not null default '',\n  fb_name      text not null default '',               -- name shown on Facebook\n  fb_url       text not null default '',               -- link to their Facebook profile\n  active       boolean not null default true,\n  daily_cap    integer not null default 5,             -- max group posts per day\n  level        integer not null default 1,             -- 1 assisted, 2 read-only checks, 3 approved posting (2/3 reserved)\n  created_at   timestamptz not null default now(),\n  updated_at   timestamptz not null default now()\n);\n\n-- 3) Which employee is in which group ----------------------------------\ncreate table if not exists public.go_memberships (\n  id              uuid primary key default gen_random_uuid(),\n  group_id        uuid not null references public.go_groups(id) on delete cascade,\n  email           text not null references public.go_employees(email) on delete cascade on update cascade,\n  status          text not null default 'none',        -- none | requested | member | restricted | banned | removed | left\n  since           date,\n  last_checked_at timestamptz,\n  note            text not null default '',\n  updated_by      text,\n  updated_at      timestamptz not null default now(),\n  unique (group_id, email)\n);\ncreate index if not exists go_memberships_email_idx on public.go_memberships (email);\n\n-- 4) Posts (one piece of content) --------------------------------------\ncreate table if not exists public.go_posts (\n  id             uuid primary key default gen_random_uuid(),\n  title          text not null default '',\n  kind           text not null default 'promo',        -- preorder | promo | update | other\n  product_handle text,\n  product_title  text,\n  sku            text,\n  platforms      text[] not null default '{}',\n  caption        text not null default '',\n  variants       jsonb not null default '[]'::jsonb,   -- alternate wordings\n  image_url      text not null default '',\n  link_url       text not null default '',\n  utm_campaign   text not null default '',\n  comment_text   text not null default '',             -- follow-up comment, {link} is replaced\n  status         text not null default 'draft',        -- draft | scheduled | cancelled\n  draft          jsonb not null default '{}'::jsonb,   -- planner state for drafts (picked groups, times)\n  created_by     text,\n  created_at     timestamptz not null default now(),\n  updated_at     timestamptz not null default now()\n);\n\nalter table public.go_posts add column if not exists draft jsonb not null default '{}'::jsonb;\n\n-- 5) Targets (one post in one group by one employee) --------------------\ncreate table if not exists public.go_targets (\n  id              uuid primary key default gen_random_uuid(),\n  post_id         uuid not null references public.go_posts(id) on delete cascade,\n  group_id        uuid not null references public.go_groups(id) on delete cascade,\n  email           text,                                -- assigned employee\n  scheduled_at    timestamptz,\n  status          text not null default 'scheduled',   -- scheduled | posted_pending | live | comment_done | declined | removed | skipped\n  caption         text not null default '',            -- final wording for this group\n  link_final      text not null default '',            -- link with tracking tags\n  comment_final   text not null default '',\n  post_url        text not null default '',\n  posted_at       timestamptz,\n  approved_at     timestamptz,\n  comment_at      timestamptz,\n  rule_warnings   jsonb not null default '[]'::jsonb,\n  override_reason text not null default '',\n  override_by     text,\n  note            text not null default '',\n  updated_by      text,\n  created_at      timestamptz not null default now(),\n  updated_at      timestamptz not null default now()\n);\ncreate index if not exists go_targets_post_idx on public.go_targets (post_id);\ncreate index if not exists go_targets_group_idx on public.go_targets (group_id);\ncreate index if not exists go_targets_status_idx on public.go_targets (status, scheduled_at);\ncreate index if not exists go_targets_email_idx on public.go_targets (email, scheduled_at);\n\n-- 6) Activity log (who did what, including rule overrides) -------------\ncreate table if not exists public.go_log (\n  id        bigint generated always as identity primary key,\n  at        timestamptz not null default now(),\n  email     text,\n  kind      text not null,                             -- e.g. group_add, verify, member_status, post_schedule, override, posted, approved, comment, declined, removed\n  group_id  uuid,\n  post_id   uuid,\n  target_id uuid,\n  detail    text not null default ''\n);\ncreate index if not exists go_log_at_idx on public.go_log (at desc);\n\n-- keep updated_at fresh ---------------------------------------------------\ncreate or replace function public.go_touch() returns trigger language plpgsql as $$\nbegin new.updated_at = now(); return new; end $$;\n\ndo $$\ndeclare t text;\nbegin\n  foreach t in array array['go_groups','go_employees','go_memberships','go_posts','go_targets'] loop\n    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);\n    execute format('create trigger %I before update on public.%I for each row execute function public.go_touch()', t || '_touch', t);\n  end loop;\nend $$;\n\n-- security: only signed-in TGK users (Command Center sign-in) can read or write\ndo $$\ndeclare t text;\nbegin\n  foreach t in array array['go_groups','go_employees','go_memberships','go_posts','go_targets','go_log'] loop\n    execute format('alter table public.%I enable row level security', t);\n    execute format('drop policy if exists %I on public.%I', t || '_team', t);\n    execute format('create policy %I on public.%I for all to authenticated using (true) with check (true)', t || '_team', t);\n    execute format('grant select, insert, update, delete on public.%I to authenticated', t);\n  end loop;\nend $$;\n\n-- tell the API about the new tables right away\nnotify pgrst, 'reload schema';\n";
+
+var MEM = [
+  { k: 'none', l: 'Not joined', c: 'x' }, { k: 'requested', l: 'Requested', c: 'y' }, { k: 'member', l: 'Member', c: 'g' },
+  { k: 'restricted', l: 'Restricted', c: 'o' }, { k: 'banned', l: 'Banned', c: 'r' }, { k: 'removed', l: 'Removed', c: 'r' }, { k: 'left', l: 'Left', c: 'x' }
+];
+var STAGES = [
+  { k: 'scheduled', l: 'Scheduled', c: 'b' }, { k: 'due', l: 'Due now', c: 'o' }, { k: 'pending', l: 'Awaiting admin approval', c: 'y' },
+  { k: 'comment', l: 'Live - add link comment', c: 't' }, { k: 'done', l: 'Done', c: 'g' }, { k: 'problem', l: 'Declined / removed', c: 'r' }
+];
+var KINDS = [{ k: 'preorder', l: 'Preorder' }, { k: 'promo', l: 'Promotion' }, { k: 'update', l: 'Update' }, { k: 'other', l: 'Other' }];
+var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var DEFAULTS = { stagger_min: 20, emp_gap_min: 45, check_days: 14, pending_nudge_hours: 24, default_time: '18:30',
+  comment_tpl: 'Link for anyone asking: {link}', utm_source: 'facebook', utm_medium: 'group', level: 1 };
+
+var S = {
+  view: 'overview', ready: false, needSetup: false, authErr: false, err: '', me: '', lastLoad: 0,
+  groups: [], emps: [], mems: [], posts: [], targets: [], team: [], log: null,
+  fit: { loaded: false, loading: false, err: '', vehicles: [], products: [], fits: [], search: [], plat: {}, prodKeys: {}, prodMakes: {} },
+  set: Object.assign({}, DEFAULTS),
+  gf: { q: '', platform: '', state: '', rule: '', sort: 'name', dir: 1 },
+  tf: { who: 'all', q: '', post: '' },
+  mf: { q: '', platform: '', only: '' },
+  cov: { q: '', gaps: false },
+  draft: null, ix: { G: {}, E: {}, M: {}, P: {}, TG: {} }
+};
+
+/* ---------------- small helpers ---------------- */
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function js(s) { return esc(JSON.stringify(String(s == null ? '' : s))); }           /* safe inside onclick="" */
+function num(n) { return (n == null || n === '') ? '' : Number(n).toLocaleString('en-US'); }
+function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); }
+function pill(c, t, title) { return '<span class="pl ' + c + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(t) + '</span>'; }
+function by(arr, k) { var m = {}; arr.forEach(function (x) { m[x[k]] = x; }); return m; }
+function uniq(a) { var m = {}, o = []; a.forEach(function (x) { if (x != null && x !== '' && !m[x]) { m[x] = 1; o.push(x); } }); return o; }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function toLocalInput(d) { d = new Date(d); if (isNaN(d)) return ''; return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function dayKey(d) { d = new Date(d); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function fmtDT(d) { if (!d) return ''; d = new Date(d); if (isNaN(d)) return ''; return DAYS[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+function fmtD(d) { if (!d) return ''; d = new Date(d); if (isNaN(d)) return ''; return (d.getMonth() + 1) + '/' + d.getDate() + '/' + String(d.getFullYear()).slice(2); }
+function ago(d) {
+  if (!d) return 'never'; var ms = Date.now() - new Date(d).getTime(), f = ms < 0; ms = Math.abs(ms);
+  var m = Math.round(ms / 60000), t = m < 60 ? m + ' min' : m < 2880 ? Math.round(m / 60) + ' hr' : Math.round(m / 1440) + ' days';
+  return f ? 'in ' + t : t + ' ago';
+}
+function daysSince(d) { return d ? (Date.now() - new Date(d).getTime()) / 864e5 : Infinity; }
+function normUrl(u) {
+  u = String(u || '').trim(); if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { var x = new URL(u); return (x.hostname.replace(/^(www|m|web|mbasic|touch)\./i, '') + x.pathname.replace(/\/+$/, '')).toLowerCase(); } catch (e) { return u.toLowerCase(); }
+}
+function cleanUrl(u) { u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; try { var x = new URL(u); return 'https://www.facebook.com' === x.origin || /facebook\.com$/i.test(x.hostname) ? 'https://www.facebook.com' + x.pathname.replace(/\/+$/, '') : x.href; } catch (e) { return u; } }
+function href(u) { u = String(u || '').trim(); if (!u) return '#'; return esc(/^https?:\/\//i.test(u) ? u : 'https://' + u.replace(/^[a-z][a-z0-9+.-]*:/i, '').replace(/^\/+/, '')); }   /* links typed by people: only ever http(s) */
+function isFbGroupUrl(u) { return /^(https?:\/\/)?([a-z0-9-]+\.)*facebook\.com\/groups\/[^\/?#]+/i.test(String(u || '').trim()); }
+function empName(email) { var e = S.ix.E[email]; return e ? (e.display_name || e.fb_name || String(email).split('@')[0]) : (email ? String(email).split('@')[0] : 'Unassigned'); }
+function initials(email) { var n = empName(email).trim().split(/[\s._-]+/); return ((n[0] || '?').charAt(0) + (n[1] ? n[1].charAt(0) : (n[0] || '').charAt(1) || '')).toUpperCase(); }
+function memLabel(k) { for (var i = 0; i < MEM.length; i++) if (MEM[i].k === k) return MEM[i]; return MEM[0]; }
+function toast(msg, cls, ms) { var t = document.createElement('div'); t.className = 'tst ' + (cls || ''); t.textContent = msg; $('toast').appendChild(t); setTimeout(function () { t.remove(); }, ms || (cls === 'bad' ? 6000 : 2800)); }
+function copyText(t, label) {
+  function done() { toast((label || 'Text') + ' copied', 'ok'); }
+  function fb() { var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) {} a.remove(); done(); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fb); else fb();
+}
+function csvCell(v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+function parseCsv(text) {
+  var rows = [], row = [], cur = '', q = false, i, c; text = String(text || '').replace(/\r\n?/g, '\n');
+  for (i = 0; i < text.length; i++) { c = text.charAt(i);
+    if (q) { if (c === '"') { if (text.charAt(i + 1) === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; } else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; } else cur += c; }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(function (r) { return r.some(function (x) { return String(x).trim() !== ''; }); });
+}
+
+/* ---------------- modal + drawer ---------------- */
+function modal(title, html, btns, wide) {
+  var m = $('modal');
+  m.innerHTML = '<div class="mb' + (wide ? ' wide' : '') + '"><div class="dh"><span>' + esc(title) + '</span><span class="sp"></span><button class="bt sm" type="button" onclick="GO.closeModal()">Close</button></div><div class="db">' + html + '</div><div class="df" id="modal-f"></div></div>';
+  var f = $('modal-f');
+  (btns || []).forEach(function (b) { var el = document.createElement('button'); el.type = 'button'; el.className = 'bt ' + (b.cls || ''); el.textContent = b.label; el.onclick = function () { if (b.fn) { var r = b.fn(el); if (r === false) return; } if (!b.keep) closeModal(); }; f.appendChild(el); });
+  if (!btns || !btns.length) f.remove();
+  m.classList.add('on');
+}
+function closeModal() { $('modal').classList.remove('on'); $('modal').innerHTML = ''; }
+function confirmBox(title, html, okLabel, fn, cls) { modal(title, html, [{ label: 'Cancel' }, { label: okLabel, cls: cls || 'p', fn: fn }]); }
+function openDrawer(title, body, foot) {
+  $('drawer').innerHTML = '<div class="dh"><span>' + esc(title) + '</span><span class="sp"></span><button class="bt sm" type="button" onclick="GO.closeDrawer()">Close</button></div><div class="db">' + body + '</div>' + (foot ? '<div class="df">' + foot + '</div>' : '');
+  $('drawer').classList.add('on'); $('shade').classList.add('on');
+}
+function closeDrawer() { $('drawer').classList.remove('on'); $('shade').classList.remove('on'); }
+function busy() { return $('modal').classList.contains('on') || $('drawer').classList.contains('on'); }
+
+/* ---------------- sign-in hand-off (same as Fitment) ---------------- */
+var _sess = null, _waiters = [], _asked = 0;
+function jwtExp(t) { try { var p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return JSON.parse(atob(p)).exp * 1000; } catch (e) { return 0; } }
+function stored() { try { var s = JSON.parse(localStorage.getItem('tgk_cc_session') || 'null'); return s && s.access_token ? s : null; } catch (e) { return null; } }
+function sess() { return _sess || stored(); }
+window.addEventListener('message', function (e) {
+  var d = e && e.data; if (!d || typeof d !== 'object') return;
+  if (e.source !== window.parent || !GO_TRUST.test(e.origin || '')) return;          /* only the Command Center that is showing this page */
+  if (d.type === 'tgk-identity' && d.email) { S.me = String(d.email).toLowerCase(); paintWho(); }
+  if (d.source === 'TGK_CC' && d.type === 'AUTH_TOKEN' && d.access_token) {
+    _sess = { access_token: d.access_token, refresh_token: d.refresh_token || '', email: d.email || '' };
+    if (d.email) S.me = String(d.email).toLowerCase();
+    paintWho(); _waiters.splice(0).forEach(function (f) { f(); });
+  }
+  if (d.source === 'TGK_CC' && d.type === 'SIGN_OUT') _sess = null;
+  if (d.type === 'tgk-theme' && d.theme) document.documentElement.setAttribute('data-theme', d.theme === 'dark' ? 'dark' : 'light');
+});
+function askParent(force) {
+  return new Promise(function (res) {
+    if (window.parent === window || (!force && Date.now() - _asked < 15000)) return res();
+    _asked = Date.now(); var t = setTimeout(res, 2500);
+    _waiters.push(function () { clearTimeout(t); res(); });
+    try { window.parent.postMessage({ type: 'tgk-tool-ready' }, '*'); } catch (e) { clearTimeout(t); res(); }
+  });
+}
+async function token() {
+  var s = sess();
+  if (s && s.email && !S.me) S.me = String(s.email).toLowerCase();
+  if (s && s.access_token && jwtExp(s.access_token) - Date.now() > 120000) return s.access_token;
+  await askParent(!s);
+  s = sess(); var t = (s && s.access_token) || '';
+  if (s && s.email && !S.me) S.me = String(s.email).toLowerCase();
+  return (t && jwtExp(t) > Date.now()) ? t : '';
+}
+function paintWho() { var w = $('who'); if (w) w.textContent = S.me ? S.me.split('@')[0] : 'not signed in'; }
+(function () {
+  function apply() { var t = 'light'; try { t = localStorage.getItem('tgk-cc-theme') || 'light'; } catch (e) {} document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); }
+  apply(); window.addEventListener('storage', function (e) { if (e.key === 'tgk-cc-theme') apply(); });
+})();
+
+/* ---------------- database ---------------- */
+async function req(path, opts) {
+  opts = opts || {};
+  var tok = await token();
+  if (!tok) { var ea = new Error('Your sign-in has run out. Reload the Command Center and sign in again.'); ea.code = 'AUTH'; throw ea; }
+  var h = Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json', Prefer: 'return=representation' }, opts.headers || {});
+  var r = await fetch(SB_URL + '/rest/v1/' + path, { method: opts.method || 'GET', headers: h, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+  var txt = ''; try { txt = await r.text(); } catch (e) {}
+  if (!r.ok) {
+    var m = txt, code = ''; try { var j = JSON.parse(txt); m = j.message || txt; code = j.code || ''; } catch (_) {}
+    var er = new Error(m || ('HTTP ' + r.status)); er.status = r.status; er.pg = code;
+    if (r.status === 404 || code === 'PGRST205' || code === '42P01') er.code = 'NO_TABLE';
+    else if (r.status === 401 || r.status === 403 || code === '42501') er.code = 'AUTH';
+    throw er;
+  }
+  return txt ? JSON.parse(txt) : null;
+}
+async function all(path) {                                 /* page until a short page: the server caps page size */
+  var out = [], from = 0;
+  for (var g = 0; g < 200; g++) {
+    var b = await req(path, { headers: { 'Range-Unit': 'items', Range: from + '-' + (from + 999) } });
+    if (!b || !b.length) break; out = out.concat(b); from += b.length; if (b.length < 1000) break;
+  }
+  return out;
+}
+async function ins(table, rows) { var r = await req(table, { method: 'POST', body: rows }); return Array.isArray(rows) ? (r || []) : (r && r[0]); }
+async function upd(table, col, val, patch) { var r = await req(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'PATCH', body: patch }); return r && r[0]; }
+async function del(table, col, val) { await req(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }
+/* shared "workspace" rows (same access the other tools use) */
+async function wsFetch(path, opt) {
+  opt = opt || {}; var h = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }; if (opt.prefer) h.Prefer = opt.prefer;
+  var r = await fetch(SB_URL + '/rest/v1/' + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  var t = ''; try { t = await r.text(); } catch (e) {}
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + String(t).slice(0, 160));
+  return t ? JSON.parse(t) : null;
+}
+async function wsGet(id) { var r = await wsFetch('workspace?id=eq.' + encodeURIComponent(id) + '&select=data&limit=1'); return (r && r[0]) ? r[0].data : null; }
+async function wsSet(id, data) { await wsFetch('workspace', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { id: id, data: data, updated_at: new Date().toISOString() } }); }
+function logIt(kind, detail, refs) {                       /* fire and forget: the activity log must never block the work */
+  refs = refs || {};
+  var row = { email: S.me || null, kind: kind, detail: String(detail || '').slice(0, 900), group_id: refs.g || null, post_id: refs.p || null, target_id: refs.t || null };
+  if (S.log) S.log.unshift(Object.assign({ at: new Date().toISOString() }, row));
+  req('go_log', { method: 'POST', body: row, headers: { Prefer: 'return=minimal' } }).catch(function () {});
+}
+
+/* ---------------- AI (through the TGK anthropic-proxy, same as Fitment) ---------------- */
+async function aiFetch(body) {
+  var tok = await token();
+  var r = await fetch(SB_URL + '/functions/v1/anthropic-proxy', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + (tok || SB_KEY) }, body: JSON.stringify(body) });
+  var d = null; try { d = await r.json(); } catch (e) {}
+  if (!r.ok || !d) throw new Error(r.status === 401 || r.status === 403 ? 'AI sign-in problem - reload the Command Center and sign in again' : r.status === 429 ? 'AI rate limit - wait a minute and try again' : 'AI service error (HTTP ' + r.status + ')');
+  if (d.error) throw new Error(d.error.type === 'rate_limit_error' ? 'AI rate limit - wait a minute and try again' : (d.error.message || 'AI error'));
+  return d;
+}
+async function aiText(prompt, maxTokens) {
+  var d = await aiFetch({ model: 'claude-sonnet-4-6', max_tokens: maxTokens || 1500, messages: [{ role: 'user', content: prompt }] });
+  return (d.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('');
+}
+async function aiWeb(prompt, maxUses) {                    /* returns the text AND every link the web search really returned */
+  var msgs = [{ role: 'user', content: prompt }], tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxUses || 6 }], text = '', urls = [];
+  for (var pass = 0; pass < 5; pass++) {
+    var d = await aiFetch({ model: 'claude-sonnet-4-6', max_tokens: 4000, tools: tools, messages: msgs });
+    text = '';
+    (d.content || []).forEach(function (b) {
+      if (b.type === 'text' && b.text) text += b.text;
+      if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach(function (x) { if (x && x.url) urls.push({ url: x.url, title: x.title || '' }); });
+    });
+    if (d.stop_reason === 'pause_turn') { msgs.push({ role: 'assistant', content: d.content }); continue; }
+    break;
+  }
+  return { text: text, urls: urls };
+}
+function aiJson(raw) {
+  var t = String(raw || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+  var a = t.indexOf('['), o = t.indexOf('{'), st = (a >= 0 && (o < 0 || a < o)) ? a : o; if (st > 0) t = t.slice(st);
+  var en = Math.max(t.lastIndexOf(']'), t.lastIndexOf('}')); if (en >= 0) t = t.slice(0, en + 1);
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+
+/* ---------------- loading ---------------- */
+function reindex() {
+  var ix = S.ix = { G: by(S.groups, 'id'), E: by(S.emps, 'email'), M: {}, P: by(S.posts, 'id'), TG: {}, MG: {} };
+  S.mems.forEach(function (m) { ix.M[m.group_id + '|' + m.email] = m; (ix.MG[m.group_id] = ix.MG[m.group_id] || []).push(m); });
+  S.targets.forEach(function (t) { (ix.TG[t.group_id] = ix.TG[t.group_id] || []).push(t); });
+}
+async function loadCore() {
+  var since = new Date(Date.now() - 180 * 864e5).toISOString();
+  var r = await Promise.all([
+    all('go_groups?select=*&order=name.asc,id.asc'),
+    all('go_employees?select=*&order=display_name.asc,email.asc'),
+    all('go_memberships?select=*&order=id.asc'),
+    all('go_posts?select=*&created_at=gte.' + encodeURIComponent(since) + '&order=created_at.desc,id.asc'),
+    all('go_targets?select=*&created_at=gte.' + encodeURIComponent(since) + '&order=scheduled_at.asc,id.asc')
+  ]);
+  S.groups = r[0]; S.emps = r[1]; S.mems = r[2]; S.posts = r[3]; S.targets = r[4];
+  reindex(); S.lastLoad = Date.now();
+}
+async function loadSettings() { try { var d = await wsGet(SET_ID); if (d && typeof d === 'object') S.set = Object.assign({}, DEFAULTS, d); } catch (e) {} }
+async function saveSettings() { try { await wsSet(SET_ID, S.set); } catch (e) { toast('Could not save settings: ' + e.message, 'bad'); } }
+async function loadTeam() { try { S.team = await all('team_members?select=email,display_name,last_seen&order=display_name.asc,email.asc'); } catch (e) { S.team = []; } }
+
+/* Fitment (read only). Platform key is the same formula Fitment's coverage map uses, so the two tools always agree. */
+function covKey(v) { return v.platform || ((String(v.make || '') + ' ' + String(v.chassis || v.model || '')).trim()); }
+async function loadFitment() {
+  var F = S.fit; if (F.loading) return; F.loading = true; F.err = '';
+  try {
+    var r = await Promise.all([
+      all('fit_vehicles?select=id,make,model,year_from,year_to,engine,chassis,platform&order=id.asc'),
+      all('fit_products?select=handle,title,sku,status,image_url,category,fit_type&order=handle.asc').catch(function () { return all('fit_products?select=*&order=handle.asc'); }),
+      all('fitments?select=id,handle,vehicle_id,make,model,chassis&order=id.asc'),
+      req('rpc/fit_search_report', { method: 'POST', body: { p_days: 90 } }).catch(function () { return []; })
+    ]);
+    F.vehicles = r[0] || []; F.products = (r[1] || []).slice().sort(function (a, b) { return String(a.title || '').localeCompare(String(b.title || '')); }); F.fits = r[2] || []; F.search = r[3] || [];
+    var byV = by(F.vehicles, 'id'), plat = {}, pk = {}, pm = {};
+    F.vehicles.forEach(function (v) { var k = covKey(v); if (!k) return; var P = plat[k] = plat[k] || { key: k, make: v.make || '', prods: {}, s: 0, veh: 0 }; P.veh++; });
+    F.fits.forEach(function (f) {
+      if (!f.handle) return; var v = f.vehicle_id && byV[f.vehicle_id], k = v ? covKey(v) : ((String(f.make || '') + ' ' + String(f.chassis || f.model || '')).trim()), mk = (v && v.make) || f.make || '';
+      if (!k) return; var P = plat[k] = plat[k] || { key: k, make: mk, prods: {}, s: 0, veh: 0 }; P.prods[f.handle] = 1;
+      (pk[f.handle] = pk[f.handle] || {})[k] = 1; if (mk) (pm[f.handle] = pm[f.handle] || {})[mk] = 1;
+    });
+    F.search.forEach(function (s) {
+      var ks = {}; F.vehicles.forEach(function (v) { if (v.make === s.make && v.model === s.model && v.year_from <= s.year && s.year <= v.year_to && (!s.chassis || v.chassis === s.chassis)) ks[covKey(v)] = 1; });
+      var kk = Object.keys(ks); if (!kk.length) { var uk = ((s.make || '') + ' ' + (s.chassis || s.model || '')).trim(); if (uk) { var U = plat[uk] = plat[uk] || { key: uk, make: s.make || '', prods: {}, s: 0, veh: 0, unmatched: true }; U.s += Number(s.searches) || 0; } }
+      kk.forEach(function (k) { plat[k].s += Number(s.searches) || 0; });
+    });
+    Object.keys(plat).forEach(function (k) { plat[k].n = Object.keys(plat[k].prods).length; });
+    F.plat = plat; F.prodKeys = pk; F.prodMakes = pm; F.loaded = true;
+  } catch (e) { F.err = e.message || String(e); }
+  F.loading = false;
+}
+function allPlatforms() {                                  /* Fitment platforms plus anything typed on a group */
+  var m = {}; Object.keys(S.fit.plat).forEach(function (k) { m[k] = 1; });
+  S.groups.forEach(function (g) { (g.platforms || []).forEach(function (k) { m[k] = 1; }); });
+  return Object.keys(m).sort(function (a, b) { return a.localeCompare(b); });
+}
+function allMakes() { var m = {}; S.fit.vehicles.forEach(function (v) { if (v.make) m[v.make] = 1; }); S.groups.forEach(function (g) { (g.makes || []).forEach(function (k) { m[k] = 1; }); }); return Object.keys(m).sort(); }
+function platMake(k) { var P = S.fit.plat[k]; return P ? P.make : String(k).split(' ')[0]; }
+
+/* ---------------- derived facts ---------------- */
+function mem(gid, email) { var m = S.ix.M[gid + '|' + email]; return m ? m.status : 'none'; }
+function groupMems(gid) { return S.ix.MG[gid] || []; }
+function activeEmps() { return S.emps.filter(function (e) { return e.active; }); }
+function groupTargets(gid) { return S.ix.TG[gid] || []; }
+function lastPosted(gid) { var d = null; groupTargets(gid).forEach(function (t) { if (t.posted_at && (!d || t.posted_at > d)) d = t.posted_at; }); return d; }
+function needsComment(t) { return !!String(t.comment_final || '').trim(); }
+function stage(t) {
+  if (t.status === 'scheduled') return (t.scheduled_at && new Date(t.scheduled_at).getTime() <= Date.now()) ? 'due' : 'scheduled';
+  if (t.status === 'posted_pending') return 'pending';
+  if (t.status === 'live') return needsComment(t) ? 'comment' : 'done';
+  if (t.status === 'comment_done') return 'done';
+  if (t.status === 'declined' || t.status === 'removed') return 'problem';
+  return 'skipped';
+}
+function stageInfo(k) { for (var i = 0; i < STAGES.length; i++) if (STAGES[i].k === k) return STAGES[i]; return { k: k, l: 'Skipped', c: 'x' }; }
+function groupMatches(g, keys, makes) {                    /* 'platform' = exact platform match, 'make' = make-wide group */
+  var p = g.platforms || [], i; for (i = 0; i < p.length; i++) if (keys[p[i]]) return 'platform';
+  var m = g.makes || []; for (i = 0; i < m.length; i++) if (makes[m[i]]) return 'make';
+  return '';
+}
+function countDay(email, when, extra) {                    /* posts this employee already has that day (saved + the draft being built) */
+  var k = dayKey(when), n = 0;
+  S.targets.forEach(function (t) { if (t.email === email && t.scheduled_at && t.status !== 'skipped' && dayKey(t.scheduled_at) === k) n++; });
+  (extra || []).forEach(function (t) { if (t.email === email && t.when && dayKey(t.when) === k) n++; });
+  return n;
+}
+/* Rule checks. Every result is a WARNING the planner can override with a reason (logged) - nothing is hard-blocked,
+   except posting with no employee or to a group marked dead, which simply cannot work. */
+function ruleCheck(g, email, when, post, extra) {
+  var w = [], d = when ? new Date(when) : null;
+  function add(code, msg, block) { w.push({ code: code, msg: msg, block: !!block }); }
+  if (g.state === 'dead') add('dead', 'This group is marked dead / gone.', true);
+  if (g.state === 'candidate') add('unverified', 'Group is not verified yet - nobody has confirmed the link and rules.');
+  if (g.vendors_allowed === 'no') add('vendors', 'Group rules say NO vendor / promo posts.');
+  if (g.promo_days && g.promo_days.length && d && g.promo_days.indexOf(d.getDay()) < 0) add('day', 'Promo posts are only allowed on ' + g.promo_days.slice().sort().map(function (x) { return DAYS[x]; }).join(', ') + ' (this is a ' + DAYS[d.getDay()] + ').');
+  if (g.link_policy === 'none' && post && (String(post.comment_text || '').indexOf('{link}') >= 0 || /https?:\/\//i.test(String(post.caption || '') + ' ' + String(post.comment_text || '')))) add('link', 'Group does not allow links - the link comment breaks that rule.');
+  if (g.link_policy === 'comment' && post && /https?:\/\//i.test(String(post.caption || ''))) add('link_post', 'Links are only allowed in comments here, but the post text contains a link.');
+  var lp = lastPosted(g.id);
+  if (g.min_days_between > 0 && lp && d && (d.getTime() - new Date(lp).getTime()) / 864e5 < g.min_days_between) add('gap', 'Last post here was ' + ago(lp) + '; the group limit is one every ' + g.min_days_between + ' days.');
+  if (g.max_per_week > 0 && d) {
+    var n = groupTargets(g.id).filter(function (t) { var x = t.posted_at || t.scheduled_at; return x && t.status !== 'skipped' && Math.abs(new Date(x).getTime() - d.getTime()) < 7 * 864e5; }).length;
+    if (n >= g.max_per_week) add('week', 'Already ' + n + ' post(s) in this group within 7 days (limit ' + g.max_per_week + ').');
+  }
+  if (!email) add('nobody', 'No employee assigned.', true);
+  else {
+    var st = mem(g.id, email), e = S.ix.E[email];
+    if (st === 'banned' || st === 'removed') add('banned', empName(email) + ' is ' + memLabel(st).l.toLowerCase() + ' in this group.', true);
+    else if (st === 'restricted') add('restricted', empName(email) + ' is restricted in this group.');
+    else if (st !== 'member') add('notmember', empName(email) + ' is not a member yet (' + memLabel(st).l.toLowerCase() + ').');
+    if (e && !e.active) add('inactive', empName(email) + ' is switched off in Settings.');
+    if (e && d && e.daily_cap > 0) { var c = countDay(email, d, extra); if (c >= e.daily_cap) add('cap', empName(email) + ' already has ' + c + ' post(s) that day (daily cap ' + e.daily_cap + ').'); }
+  }
+  return w;
+}
+function buildLink(url, post, g, email) {
+  url = String(url || '').trim(); if (!url) return '';
+  try {
+    var x = new URL(/^https?:\/\//i.test(url) ? url : 'https://' + url);
+    x.searchParams.set('utm_source', S.set.utm_source || 'facebook'); x.searchParams.set('utm_medium', S.set.utm_medium || 'group');
+    if (post.utm_campaign) x.searchParams.set('utm_campaign', post.utm_campaign);
+    x.searchParams.set('utm_content', slug(g.name) + (email ? '--' + slug(empName(email)) : ''));
+    return x.href;
+  } catch (e) { return url; }
+}
+function fillTokens(text, o) { return String(text || '').replace(/\{group\}/gi, o.group || '').replace(/\{platform\}/gi, o.platform || '').replace(/\{product\}/gi, o.product || '').replace(/\{link\}/gi, o.link || ''); }
+function counts() {
+  var c = { scheduled: 0, due: 0, pending: 0, comment: 0, done: 0, problem: 0, mine: 0 };
+  S.targets.forEach(function (t) { var s = stage(t); if (c[s] != null) c[s]++; if ((s === 'due' || s === 'comment') && t.email === S.me) c.mine++; });
+  return c;
+}
+function checksDue() {                                     /* memberships nobody has looked at for a while */
+  var n = S.set.check_days || 14;
+  return S.mems.filter(function (m) { var e = S.ix.E[m.email], g = S.ix.G[m.group_id]; return e && e.active && g && g.state !== 'dead' && (m.status === 'member' || m.status === 'requested' || m.status === 'restricted') && daysSince(m.last_checked_at || m.updated_at) >= n; });
+}
+/* ====================================================================================================
+   RENDER
+   ==================================================================================================== */
+var TABS = [['overview', 'Overview'], ['groups', 'Groups'], ['planner', 'Post Planner'], ['tracker', 'Tracker'], ['team', 'Team & Ban Checks'], ['settings', 'Settings']];
+function opt(v, l, sel) { return '<option value="' + esc(v) + '"' + (String(sel) === String(v) ? ' selected' : '') + '>' + esc(l) + '</option>'; }
+function opts(list, sel, first) { return (first != null ? opt('', first, sel) : '') + list.map(function (x) { return typeof x === 'string' ? opt(x, x, sel) : opt(x.k, x.l, sel); }).join(''); }
+function rulePills(g) {
+  var h = '';
+  h += g.vendors_allowed === 'yes' ? pill('g', 'Vendors OK') : g.vendors_allowed === 'no' ? pill('r', 'No vendors') : pill('x', 'Vendors ?');
+  if (g.approval_required === 'yes') h += ' ' + pill('y', 'Admin approval');
+  if (g.link_policy === 'comment') h += ' ' + pill('b', 'Links in comments'); else if (g.link_policy === 'none') h += ' ' + pill('r', 'No links'); else if (g.link_policy === 'post') h += ' ' + pill('g', 'Links OK');
+  if (g.promo_days && g.promo_days.length) h += ' ' + pill('t', g.promo_days.slice().sort().map(function (d) { return DAYS[d]; }).join('/') + ' only');
+  return h;
+}
+function statePill(g) { return g.state === 'verified' ? pill('g', 'Verified', g.verified_by ? 'by ' + g.verified_by + ' ' + fmtD(g.verified_at) : '') : g.state === 'dead' ? pill('r', 'Dead') : pill('y', 'Candidate', 'Not checked by a person yet'); }
+function teamDots(g) {
+  var ms = groupMems(g.id).filter(function (m) { return m.status !== 'none' && S.ix.E[m.email]; });
+  if (!ms.length) return '<span class="mu">nobody</span>';
+  return ms.map(function (m) { return '<span class="av ' + m.status + '" title="' + esc(empName(m.email) + ': ' + memLabel(m.status).l) + '">' + esc(initials(m.email)) + '</span>'; }).join('');
+}
+function platChips(g, max) {
+  var a = (g.platforms || []).concat((g.makes || []).map(function (m) { return m + ' (all)'; })); if (!a.length) return '<span class="mu">not linked</span>';
+  var h = a.slice(0, max || 3).map(function (k) { return '<span class="chip">' + esc(k) + '</span>'; }).join(' ');
+  return '<span class="chips">' + h + (a.length > (max || 3) ? ' <span class="chip">+' + (a.length - (max || 3)) + '</span>' : '') + '</span>';
+}
+
+function render() {
+  var c = counts();
+  $('ver').textContent = TGK_GROUPOPS_VERSION; paintWho();
+  $('tabs').innerHTML = TABS.map(function (t) {
+    var ct = '';
+    if (t[0] === 'groups') ct = '<span class="ct">' + S.groups.length + '</span>';
+    if (t[0] === 'tracker' && (c.due + c.comment)) ct = '<span class="ct hot" title="Due now + comments to add">' + (c.due + c.comment) + '</span>';
+    if (t[0] === 'team') { var n = S.ready ? checksDue().length : 0; if (n) ct = '<span class="ct">' + n + '</span>'; }
+    return '<button type="button" role="tab" class="tab' + (S.view === t[0] ? ' on' : '') + '" onclick="GO.go(\'' + t[0] + '\')">' + t[1] + ct + '</button>';
+  }).join('');
+  if (S.authErr) { $('kp').innerHTML = ''; $('view').innerHTML = '<div class="cd"><div class="empty"><b>Sign in needed</b>Group Ops uses your Command Center sign-in. Open it from the Command Center (or reload the Command Center and sign in again), then press Refresh.<br><br><button class="bt p" type="button" onclick="GO.refresh(true)">Try again</button></div></div>'; return; }
+  if (S.needSetup) { $('kp').innerHTML = ''; $('view').innerHTML = viewSetup(); return; }
+  if (!S.ready) { $('view').innerHTML = '<div class="cd"><div class="empty">' + (S.err ? '<b>Could not load</b>' + esc(S.err) + '<br><br><button class="bt p" type="button" onclick="GO.refresh(true)">Try again</button>' : '<span class="spin"></span> Loading Group Ops&hellip;') + '</div></div>'; return; }
+  var ver = S.groups.filter(function (g) { return g.state === 'verified'; }).length, cov = coverage(), covd = cov.filter(function (r) { return r.n > 0 && r.gv > 0; }).length, withParts = cov.filter(function (r) { return r.n > 0; }).length;
+  var prob30 = S.targets.filter(function (t) { return stage(t) === 'problem' && daysSince(t.updated_at) <= 30; }).length, bans = S.mems.filter(function (m) { return m.status === 'banned' || m.status === 'removed'; }).length;
+  $('kp').innerHTML = [
+    ['Groups', ver + '<span style="font-size:14px;color:#BCC6CC"> / ' + S.groups.length + '</span>', 'verified / in library', '#EDF1F0'],
+    ['Platforms covered', S.fit.loaded ? covd + '<span style="font-size:14px;color:#BCC6CC"> / ' + withParts + '</span>' : '&hellip;', 'platforms with parts that have a verified group', '#5fd6c5'],
+    ['Scheduled', c.scheduled, 'posts waiting for their time', '#EDF1F0'],
+    ['Due now', c.due, c.mine ? c.mine + ' are yours (incl. comments)' : 'ready to post', c.due ? '#fb923c' : '#EDF1F0'],
+    ['Awaiting approval', c.pending, 'posted, admin has not approved', c.pending ? '#fbbf24' : '#EDF1F0'],
+    ['Comments to add', c.comment, 'live posts with no link comment', c.comment ? '#5fd6c5' : '#EDF1F0'],
+    ['Problems', prob30 + bans, prob30 + ' declined/removed (30d), ' + bans + ' bans', (prob30 + bans) ? '#f87171' : '#EDF1F0']
+  ].map(function (k) { return '<div><div class="kl">' + k[0] + '</div><div class="kv" style="color:' + k[3] + '">' + k[1] + '</div><div class="ks" title="' + esc(k[2]) + '">' + esc(k[2]) + '</div></div>'; }).join('');
+  var v = S.view;
+  $('view').innerHTML = v === 'groups' ? viewGroups() : v === 'planner' ? viewPlanner() : v === 'tracker' ? viewTracker() : v === 'team' ? viewTeam() : v === 'settings' ? viewSettings() : viewOverview();
+  if (v === 'planner') paintTargets();
+}
+
+/* ---------------- first-run setup ---------------- */
+function viewSetup() {
+  return '<div class="cd"><div class="ch">One-time database setup</div><div class="pd">'
+    + '<p style="margin-top:0"><b>Group Ops needs its own tables in Supabase before it can save anything.</b> This is a one-time step and only creates new <span class="mono">go_*</span> tables. It does not change any existing table.</p>'
+    + '<ol style="line-height:1.9;padding-left:20px"><li>Press <b>Copy the SQL</b>.</li><li>Open Supabase &gt; your TGK project &gt; <b>SQL Editor</b> &gt; <b>New query</b>.</li><li>Paste, then press <b>Run</b>. You should see "Success. No rows returned".</li><li>Come back here and press <b>Check again</b>.</li></ol>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="bt p" type="button" onclick="GO.copySql()">Copy the SQL</button><button class="bt tl" type="button" onclick="GO.refresh(true)">Check again</button></div>'
+    + '<pre class="sql">' + esc(SETUP_SQL) + '</pre>'
+    + (S.err ? '<p class="hint">Database said: ' + esc(S.err) + '</p>' : '') + '</div></div>';
+}
+
+/* ---------------- OVERVIEW ---------------- */
+function coverage() {
+  var rows = {}, F = S.fit;
+  Object.keys(F.plat).forEach(function (k) { var P = F.plat[k]; rows[k] = { key: k, make: P.make, n: P.n || 0, s: P.s || 0, unmatched: !!P.unmatched, gv: 0, gc: 0, team: {}, last: null }; });
+  S.groups.forEach(function (g) {
+    if (g.state === 'dead') return;
+    var keys = (g.platforms || []).slice();
+    (g.makes || []).forEach(function (mk) { Object.keys(rows).forEach(function (k) { if (rows[k].make === mk && keys.indexOf(k) < 0) keys.push(k); }); });
+    keys.forEach(function (k) {
+      var R = rows[k] = rows[k] || { key: k, make: String(k).split(' ')[0], n: 0, s: 0, gv: 0, gc: 0, team: {}, last: null };
+      if (g.state === 'verified') R.gv++; else R.gc++;
+      groupMems(g.id).forEach(function (m) { if (m.status === 'member' && S.ix.E[m.email] && S.ix.E[m.email].active) R.team[m.email] = 1; });
+      var lp = lastPosted(g.id); if (lp && (!R.last || lp > R.last)) R.last = lp;
+    });
+  });
+  return Object.keys(rows).map(function (k) { var R = rows[k]; R.tn = Object.keys(R.team).length; return R; });
+}
+function attention() {
+  var a = [], c = counts(), now = Date.now();
+  var mineDue = S.targets.filter(function (t) { return stage(t) === 'due' && t.email === S.me; });
+  if (mineDue.length) a.push({ c: 'o', t: 'You have ' + mineDue.length + ' post' + (mineDue.length > 1 ? 's' : '') + ' ready to go', s: mineDue.slice(0, 3).map(function (t) { return (S.ix.G[t.group_id] || {}).name; }).join(', '), b: 'Open my queue', f: "GO.trackMine()" });
+  var otherDue = c.due - mineDue.length;
+  if (otherDue > 0) a.push({ c: 'o', t: otherDue + ' post' + (otherDue > 1 ? 's are' : ' is') + ' due for other team members', s: 'They show in each person\'s queue in the Tracker', b: 'Open Tracker', f: "GO.go('tracker')" });
+  var late = S.targets.filter(function (t) { return stage(t) === 'due' && now - new Date(t.scheduled_at).getTime() > 24 * 36e5; }).length;
+  if (late) a.push({ c: 'r', t: late + ' post' + (late > 1 ? 's are' : ' is') + ' more than a day overdue', s: 'Post them, reschedule them or skip them', b: 'Open Tracker', f: "GO.go('tracker')" });
+  var stale = S.targets.filter(function (t) { return stage(t) === 'pending' && (now - new Date(t.posted_at || t.updated_at).getTime()) / 36e5 >= (S.set.pending_nudge_hours || 24); }).length;
+  if (c.pending) a.push({ c: 'y', t: c.pending + ' post' + (c.pending > 1 ? 's' : '') + ' waiting on a group admin', s: stale ? stale + ' have been waiting over ' + (S.set.pending_nudge_hours || 24) + ' hours - check if they went live' : 'Check back and mark them live once approved', b: 'Review', f: "GO.go('tracker')" });
+  if (c.comment) a.push({ c: 't', t: c.comment + ' live post' + (c.comment > 1 ? 's need' : ' needs') + ' the link comment', s: 'The comment and tracked link are ready to copy', b: 'Add comments', f: "GO.go('tracker')" });
+  var chk = checksDue().length;
+  if (chk) a.push({ c: 'b', t: chk + ' membership' + (chk > 1 ? 's' : '') + ' not checked in ' + (S.set.check_days || 14) + '+ days', s: 'Quick check that nobody was removed or banned', b: 'Run ban check', f: "GO.go('team')" });
+  var cand = S.groups.filter(function (g) { return g.state === 'candidate'; }).length;
+  if (cand) a.push({ c: 'y', t: cand + ' candidate group' + (cand > 1 ? 's' : '') + ' to verify', s: 'Open each link, confirm it is real and active, record the rules', b: 'Verify', f: "GO.filterGroups('state','candidate')" });
+  var nojoin = S.groups.filter(function (g) { return g.state === 'verified' && !groupMems(g.id).some(function (m) { return m.status === 'member' || m.status === 'requested'; }); }).length;
+  if (nojoin) a.push({ c: 'x', t: nojoin + ' verified group' + (nojoin > 1 ? 's have' : ' has') + ' nobody from TGK in ' + (nojoin > 1 ? 'them' : 'it'), s: 'Pick who should join', b: 'Assign people', f: "GO.go('team')" });
+  if (S.fit.loaded) { var gaps = coverage().filter(function (r) { return r.s > 0 && r.n > 0 && !r.gv && !r.gc; }).sort(function (x, y) { return y.s - x.s; }); if (gaps.length) a.push({ c: 'r', t: gaps.length + ' platform' + (gaps.length > 1 ? 's' : '') + ' with parts and shopper demand but no groups', s: gaps.slice(0, 4).map(function (r) { return r.key + ' (' + r.s + ' searches)'; }).join(', '), b: 'Find groups', f: 'GO.findOpen(' + js(gaps[0].key) + ')' }); }
+  if (!S.emps.length) a.unshift({ c: 'o', t: 'Add your team first', s: 'Choose which TGK employees post in groups', b: 'Open Settings', f: "GO.go('settings')" });
+  if (!S.groups.length) a.push({ c: 'o', t: 'No groups yet', s: 'Import your FB Group Finder library or find groups from Fitment', b: 'Go to Groups', f: "GO.go('groups')" });
+  return a;
+}
+function viewOverview() {
+  var a = attention(), h = '';
+  h += '<div class="cd two3"><div class="ch">Needs attention <span class="n">' + (a.length ? a.length + ' item' + (a.length > 1 ? 's' : '') : '') + '</span></div>'
+    + (a.length ? a.map(function (x) { return '<div class="row">' + pill(x.c, x.c === 'r' ? 'Fix' : x.c === 'o' ? 'Now' : x.c === 'y' ? 'Check' : x.c === 't' ? 'Comment' : 'To do') + '<div class="t"><b>' + esc(x.t) + '</b><span>' + esc(x.s || '') + '</span></div><button class="bt tl sm" type="button" onclick="' + x.f + '">' + esc(x.b) + '</button></div>'; }).join('')
+      : '<div class="empty"><b>All clear</b>Nothing is due, pending or overdue right now.</div>') + '</div>';
+  h += '<div class="cd third"><div class="ch">How it runs</div><div class="pd">'
+    + '<div class="lvl"><span class="pl g">On</span><div class="d"><b>Level 1 - Assisted</b><div class="mu">Group Ops plans the post, picks who posts where and when, checks the rules and writes the wording. The employee opens the group, pastes, and marks it posted. Nothing is posted by a robot.</div></div></div>'
+    + '<div class="lvl"><span class="pl x">Later</span><div class="d"><b>Level 2 - Read-only checks</b><div class="mu">A helper (browser extension or Nod) looks at each employee\'s own Facebook and fills in membership, bans and approvals. Not built yet.</div></div></div>'
+    + '<div class="lvl"><span class="pl x">Later</span><div class="d"><b>Level 3 - Approved posting</b><div class="mu">The helper posts scheduled items for employees who opt in. Not built yet. Facebook does not allow automated group posting, so this carries real risk to personal profiles.</div></div></div>'
+    + '</div></div>';
+  var rows = coverage(), q = S.cov.q.toLowerCase();
+  rows = rows.filter(function (r) { return (!q || r.key.toLowerCase().indexOf(q) >= 0) && (!S.cov.gaps || (!r.gv && (r.n > 0 || r.s > 0))); })
+    .sort(function (x, y) { return (y.s - x.s) || (y.n - x.n) || x.key.localeCompare(y.key); });
+  h += '<div class="cd"><div class="ch">Group coverage vs shopper demand <span class="n">from Fitment: parts per platform and website vehicle searches in the last 90 days</span></div>'
+    + '<div class="bar"><input class="in q" placeholder="Filter platforms (B8, MQB, F30...)" value="' + esc(S.cov.q) + '" oninput="GO.covQ(this.value)"/><label class="chk"><input type="checkbox"' + (S.cov.gaps ? ' checked' : '') + ' onchange="GO.covGaps(this.checked)"/> Only platforms with no verified group</label></div>';
+  if (S.fit.loading && !S.fit.loaded) h += '<div class="empty"><span class="spin"></span> Loading Fitment data&hellip;</div>';
+  else if (S.fit.err && !rows.length) h += '<div class="empty"><b>Could not read Fitment</b>' + esc(S.fit.err) + '</div>';
+  else if (!rows.length) h += '<div class="empty">No platforms match.</div>';
+  else h += '<div class="ov" id="cov-rows">' + covTable(rows) + '</div>';
+  return h + '</div>';
+}
+function covTable(rows) {
+  return '<table><thead><tr><th>Platform</th><th class="num">Parts</th><th class="num">Searches (90d)</th><th>Groups</th><th>Team joined</th><th>Last post</th><th></th></tr></thead><tbody>'
+    + rows.slice(0, 150).map(function (r) {
+      var gp = r.gv ? pill('g', r.gv + ' verified') : (r.n > 0 || r.s > 0) ? pill('r', 'None') : pill('x', 'None');
+      if (r.gc) gp += ' ' + pill('y', r.gc + ' candidate' + (r.gc > 1 ? 's' : ''));
+      return '<tr><td><b>' + esc(r.key) + '</b>' + (r.unmatched ? ' <span class="mu" title="Shoppers searched this, but Fitment has no vehicle for it">(searched, not in Fitment)</span>' : '') + '</td><td class="num">' + (r.n || '<span class="mu">0</span>') + '</td><td class="num">' + (r.s ? num(r.s) : '<span class="mu">0</span>') + '</td><td>' + gp + '</td><td>' + (r.tn ? r.tn + ' ' + (r.tn > 1 ? 'people' : 'person') : '<span class="mu">nobody</span>') + '</td><td class="nw">' + (r.last ? ago(r.last) : '<span class="mu">never</span>') + '</td>'
+        + '<td class="nw" style="text-align:right">' + ((r.gv + r.gc) ? '<button class="bt sm" type="button" onclick="GO.filterGroups(\'platform\',' + js(r.key) + ')">View groups</button> ' : '') + '<button class="bt tl sm" type="button" onclick="GO.findOpen(' + js(r.key) + ')">Find groups</button></td></tr>';
+    }).join('') + '</tbody></table>' + (rows.length > 150 ? '<div class="hint" style="padding:8px 12px">Showing the top 150 of ' + rows.length + '. Use the filter to narrow down.</div>' : '');
+}
+
+/* ---------------- GROUPS ---------------- */
+function filteredGroups() {
+  var f = S.gf, q = f.q.toLowerCase();
+  var rows = S.groups.filter(function (g) {
+    if (q && (g.name + ' ' + g.url + ' ' + (g.platforms || []).join(' ') + ' ' + (g.makes || []).join(' ') + ' ' + g.notes).toLowerCase().indexOf(q) < 0) return false;
+    if (f.platform && (g.platforms || []).indexOf(f.platform) < 0 && (g.makes || []).indexOf(platMake(f.platform)) < 0) return false;
+    if (f.state && g.state !== f.state) return false;
+    if (f.rule === 'ok' && g.vendors_allowed !== 'yes') return false;
+    if (f.rule === 'no' && g.vendors_allowed !== 'no') return false;
+    if (f.rule === 'unknown' && g.vendors_allowed !== 'unknown') return false;
+    if (f.rule === 'approval' && g.approval_required !== 'yes') return false;
+    if (f.rule === 'unlinked' && ((g.platforms || []).length || (g.makes || []).length)) return false;
+    if (f.rule === 'noteam' && groupMems(g.id).some(function (m) { return m.status === 'member'; })) return false;
+    return true;
+  });
+  var k = f.sort, d = f.dir;
+  rows.sort(function (a, b) {
+    var x, y;
+    if (k === 'members') { x = a.members || 0; y = b.members || 0; return (x - y) * d; }
+    if (k === 'last') { x = lastPosted(a.id) || ''; y = lastPosted(b.id) || ''; return (x < y ? -1 : x > y ? 1 : 0) * d; }
+    if (k === 'state') { x = a.state; y = b.state; } else if (k === 'priority') { return ((a.priority || 2) - (b.priority || 2)) * d || a.name.localeCompare(b.name); } else { x = a.name.toLowerCase(); y = b.name.toLowerCase(); }
+    return (x < y ? -1 : x > y ? 1 : 0) * d;
+  });
+  return rows;
+}
+function viewGroups() {
+  var f = S.gf, rows = filteredGroups();
+  var h = '<div class="cd"><div class="ch">Group library <span class="n">' + rows.length + ' of ' + S.groups.length + '</span><span class="sp"></span>'
+    + '<button class="bt sm" type="button" onclick="GO.importFinder()">Import from FB Group Finder</button><button class="bt sm" type="button" onclick="GO.importCsvOpen()">Import CSV</button><button class="bt sm" type="button" onclick="GO.exportCsv()">Export CSV</button>'
+    + '<button class="bt tl sm" type="button" onclick="GO.findOpen(\'\')">Find groups from Fitment</button><button class="bt p sm" type="button" onclick="GO.editGroup(\'\')">+ Add group</button></div>'
+    + '<div class="bar"><input class="in q" id="gq" placeholder="Search name, link, platform, notes" value="' + esc(f.q) + '" oninput="GO.gq(this.value)"/>'
+    + '<select class="in" onchange="GO.gset(\'platform\',this.value)">' + opts(allPlatforms(), f.platform, 'All platforms') + '</select>'
+    + '<select class="in" onchange="GO.gset(\'state\',this.value)">' + opts([{ k: 'verified', l: 'Verified' }, { k: 'candidate', l: 'Candidate (to verify)' }, { k: 'dead', l: 'Dead' }], f.state, 'Any state') + '</select>'
+    + '<select class="in" onchange="GO.gset(\'rule\',this.value)">' + opts([{ k: 'ok', l: 'Vendors allowed' }, { k: 'no', l: 'No vendors' }, { k: 'unknown', l: 'Rules unknown' }, { k: 'approval', l: 'Admin approval needed' }, { k: 'unlinked', l: 'Not linked to a platform' }, { k: 'noteam', l: 'Nobody joined' }], f.rule, 'Any rules') + '</select>'
+    + ((f.q || f.platform || f.state || f.rule) ? '<button class="bt sm" type="button" onclick="GO.gclear()">Clear</button>' : '') + '</div>';
+  h += '<div id="g-rows">' + groupsTable(rows) + '</div></div>';
+  return h;
+}
+function groupsTable(rows) {
+  var f = S.gf;
+  function th(k, l, cls) { return '<th class="sort ' + (cls || '') + '" onclick="GO.sortGroups(\'' + k + '\')">' + l + (f.sort === k ? (f.dir > 0 ? ' &#9650;' : ' &#9660;') : '') + '</th>'; }
+  if (!S.groups.length) return '<div class="empty"><b>No groups yet</b>Three ways to start: import the library you already built in FB Group Finder, let Group Ops search for groups that match your Fitment platforms, or add one by hand.</div>';
+  if (!rows.length) return '<div class="empty">No groups match these filters.</div>';
+  return '<div class="ov"><table><thead><tr>' + th('name', 'Group') + '<th>Platforms</th>' + th('members', 'Members', 'num') + '<th>Rules</th><th>Team</th>' + th('last', 'Last post') + th('state', 'State') + '<th></th></tr></thead><tbody>'
+    + rows.map(function (g) {
+      var lp = lastPosted(g.id);
+      return '<tr class="click" onclick="GO.editGroup(\'' + g.id + '\')"><td style="max-width:320px"><b>' + esc(g.name) + '</b>' + (g.priority === 1 ? ' ' + pill('o', 'Priority') : '') + (g.url ? '<div class="mu" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(normUrl(g.url)) + '</div>' : '<div class="mu" style="font-size:11.5px">no link</div>') + '</td>'
+        + '<td>' + platChips(g) + '</td><td class="num">' + (g.members ? num(g.members) : '<span class="mu">?</span>') + '</td><td>' + rulePills(g) + '</td><td class="nw">' + teamDots(g) + '</td><td class="nw">' + (lp ? ago(lp) : '<span class="mu">never</span>') + '</td><td>' + statePill(g) + '</td>'
+        + '<td class="nw" style="text-align:right" onclick="event.stopPropagation()">' + (g.url ? '<a class="bt sm" href="' + href(g.url) + '" target="_blank" rel="noopener">Open</a> ' : '') + (g.state === 'candidate' ? '<button class="bt tl sm" type="button" onclick="GO.verifyGroup(\'' + g.id + '\')">Verify</button>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+function groupForm(g) {
+  var isNew = !g.id, pd = g.promo_days || [];
+  var ps = allPlatforms(), mk = allMakes();
+  var h = '<div class="fld"><label class="lb" for="gf-name">Group name</label><input class="in" id="gf-name" value="' + esc(g.name || '') + '"/></div>'
+    + '<div class="fld"><label class="lb" for="gf-url">Facebook link</label><input class="in" id="gf-url" placeholder="https://www.facebook.com/groups/..." value="' + esc(g.url || '') + '"/>' + (g.url ? '<div class="hint"><a href="' + href(g.url) + '" target="_blank" rel="noopener">Open the group in a new tab</a></div>' : '') + '</div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="gf-members">Members</label><input class="in" id="gf-members" type="number" min="0" value="' + esc(g.members == null ? '' : g.members) + '"/></div>'
+    + '<div class="fld"><label class="lb" for="gf-privacy">Privacy</label><select class="in" id="gf-privacy">' + opts([{ k: 'public', l: 'Public' }, { k: 'private', l: 'Private' }], g.privacy || '', 'Unknown') + '</select></div>'
+    + '<div class="fld"><label class="lb" for="gf-state">State</label><select class="in" id="gf-state">' + opts([{ k: 'candidate', l: 'Candidate (not checked)' }, { k: 'verified', l: 'Verified (real + active)' }, { k: 'dead', l: 'Dead / gone' }], g.state || 'candidate') + '</select></div>'
+    + '<div class="fld"><label class="lb" for="gf-priority">Priority</label><select class="in" id="gf-priority">' + opts([{ k: '1', l: 'High' }, { k: '2', l: 'Normal' }, { k: '3', l: 'Low' }], String(g.priority || 2)) + '</select></div></div>'
+    + '<div class="fld"><label class="lb">Fitment platforms this group is about</label><div class="chips" id="gf-plats"></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="gf-plat-add" list="gf-plat-list" placeholder="Type or pick a platform, e.g. Audi B8"/><datalist id="gf-plat-list">' + ps.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.gfAdd(\'plat\')">Add</button></div>'
+    + '<div class="hint">These are the same platform names Fitment uses, so posts for a product find the right groups.</div></div>'
+    + '<div class="fld"><label class="lb">Or: a make-wide group (all platforms of a make)</label><div class="chips" id="gf-makes"></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="gf-make-add" list="gf-make-list" placeholder="e.g. Audi"/><datalist id="gf-make-list">' + mk.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.gfAdd(\'make\')">Add</button></div></div>'
+    + '<div class="step" style="margin:18px 0 10px"><i>R</i>Group rules</div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="gf-vendors">Vendor / promo posts</label><select class="in" id="gf-vendors">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'yes', l: 'Allowed' }, { k: 'no', l: 'Not allowed' }], g.vendors_allowed || 'unknown') + '</select></div>'
+    + '<div class="fld"><label class="lb" for="gf-approval">Admin approves posts</label><select class="in" id="gf-approval">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'yes', l: 'Yes - posts wait for approval' }, { k: 'no', l: 'No - posts go live' }], g.approval_required || 'unknown') + '</select></div>'
+    + '<div class="fld"><label class="lb" for="gf-link">Links</label><select class="in" id="gf-link">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'post', l: 'OK in the post' }, { k: 'comment', l: 'Only in comments' }, { k: 'none', l: 'No links at all' }], g.link_policy || 'unknown') + '</select></div></div>'
+    + '<div class="fld"><label class="lb">Promo posts allowed on (none picked = any day)</label><div style="display:flex;gap:4px;flex-wrap:wrap" id="gf-days">' + DAYS.map(function (d, i) { return '<span class="day' + (pd.indexOf(i) >= 0 ? ' on' : '') + '" data-d="' + i + '" role="button" tabindex="0" onclick="this.classList.toggle(\'on\')">' + d + '</span>'; }).join('') + '</div></div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="gf-gap">Min days between our posts</label><input class="in" id="gf-gap" type="number" min="0" value="' + esc(g.min_days_between || 0) + '"/><div class="hint">0 = no limit</div></div>'
+    + '<div class="fld"><label class="lb" for="gf-week">Max posts per 7 days</label><input class="in" id="gf-week" type="number" min="0" value="' + esc(g.max_per_week || 0) + '"/><div class="hint">0 = no limit</div></div></div>'
+    + '<div class="fld"><label class="lb" for="gf-rules">Group rules (paste them here)</label><textarea class="in" id="gf-rules" placeholder="Paste the group\'s rules so everyone can see them before posting">' + esc(g.rules_text || '') + '</textarea>'
+    + '<div style="margin-top:6px"><button class="bt sm" type="button" onclick="GO.readRules()">Read the pasted rules with AI and fill in the boxes above</button></div></div>'
+    + '<div class="fld"><label class="lb" for="gf-notes">Notes</label><textarea class="in" id="gf-notes" style="min-height:60px">' + esc(g.notes || '') + '</textarea></div>';
+  if (!isNew) {
+    h += '<div class="step" style="margin:18px 0 10px"><i>T</i>Team in this group</div>';
+    if (!S.emps.length) h += '<div class="hint">Add employees in Settings first.</div>';
+    else h += '<table><thead><tr><th>Employee</th><th>Status</th><th>Last checked</th></tr></thead><tbody>' + S.emps.filter(function (e) { return e.active || mem(g.id, e.email) !== 'none'; }).map(function (e) {
+      var m = S.ix.M[g.id + '|' + e.email];
+      return '<tr><td>' + esc(empName(e.email)) + '</td><td><select class="in sm" onchange="GO.setMem(\'' + g.id + '\',' + js(e.email) + ',this.value)">' + opts(MEM, m ? m.status : 'none') + '</select></td><td class="mu nw">' + (m && m.last_checked_at ? ago(m.last_checked_at) : 'never') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+    var tg = groupTargets(g.id).slice().sort(function (a, b) { return String(b.scheduled_at || '').localeCompare(String(a.scheduled_at || '')); }).slice(0, 8);
+    h += '<div class="step" style="margin:18px 0 10px"><i>H</i>Recent posts here</div>' + (tg.length ? tg.map(function (t) { var p = S.ix.P[t.post_id] || {}, si = stageInfo(stage(t)); return '<div class="row" style="padding:7px 0">' + pill(si.c, si.l) + '<div class="t"><b>' + esc(p.title || '(post)') + '</b><span>' + esc(empName(t.email)) + ' - ' + fmtDT(t.posted_at || t.scheduled_at) + '</span></div></div>'; }).join('') : '<div class="hint">Nothing posted here yet.</div>');
+    h += '<div class="hint" style="margin-top:14px">Source: ' + esc(g.source || 'manual') + (g.created_by ? ' - added by ' + esc(g.created_by) : '') + ' ' + fmtD(g.created_at) + (g.verified_at ? ' - verified by ' + esc(g.verified_by || '?') + ' ' + fmtD(g.verified_at) : '') + '</div>';
+  }
+  return h;
+}
+
+/* ---------------- POST PLANNER ---------------- */
+function newDraft() {
+  var d = new Date(), tm = String(S.set.default_time || '18:30').split(':'); d.setHours(+tm[0] || 18, +tm[1] || 0, 0, 0); if (d.getTime() < Date.now() + 10 * 60000) d.setDate(d.getDate() + 1);
+  return { id: null, title: '', kind: 'promo', product_handle: '', product_title: '', sku: '', platforms: [], wide: true, showAll: false, caption: '', variants: [], image_url: '', link_url: '', utm_campaign: '',
+    comment_text: S.set.comment_tpl || '', start: toLocalInput(d), stagger: S.set.stagger_min, targets: {}, locked: {}, reason: '', status: 'draft' };
+}
+function draftGroups() {                                   /* groups that fit the draft's platforms */
+  var D = S.draft, keys = {}, makes = {};
+  D.platforms.forEach(function (k) { keys[k] = 1; if (D.wide) makes[platMake(k)] = 1; });
+  var out = [];
+  S.groups.forEach(function (g) {
+    if (g.state === 'dead' && !D.targets[g.id]) return;
+    var m = D.platforms.length ? groupMatches(g, keys, makes) : (D.showAll ? 'all' : '');
+    if (!m && D.showAll) m = 'all';
+    if (m || D.targets[g.id] || D.locked[g.id]) out.push({ g: g, match: m || 'picked' });
+  });
+  var rank = { platform: 0, make: 1, picked: 2, all: 3 };
+  out.sort(function (a, b) { return (rank[a.match] - rank[b.match]) || ((a.g.priority || 2) - (b.g.priority || 2)) || ((b.g.members || 0) - (a.g.members || 0)) || a.g.name.localeCompare(b.g.name); });
+  return out;
+}
+function draftExtra(exceptGid) { var D = S.draft, a = []; Object.keys(D.targets).forEach(function (gid) { var t = D.targets[gid]; if (t.on && gid !== exceptGid) a.push({ email: t.email, when: t.when }); }); return a; }
+function draftPostLike() { var D = S.draft; return { caption: D.caption, comment_text: D.link_url ? D.comment_text : String(D.comment_text || '').replace(/\{link\}/gi, ''), utm_campaign: D.utm_campaign }; }
+function viewPlanner() {
+  if (!S.draft) S.draft = newDraft();
+  var D = S.draft, F = S.fit, h = '';
+  h += '<div class="cd half"><div class="ch"><span class="step"><i>1</i>What are you posting?</span><span class="sp"></span>' + (D.id ? pill('b', 'Editing saved post') : pill('x', 'New post')) + '</div><div class="pd">'
+    + '<div class="fr"><div class="fld" style="flex:0 1 150px"><label class="lb" for="pl-kind">Type</label><select class="in" id="pl-kind" onchange="GO.dset(\'kind\',this.value)">' + opts(KINDS, D.kind) + '</select></div>'
+    + '<div class="fld" style="flex:3 1 220px"><label class="lb" for="pl-title">Internal title</label><input class="in" id="pl-title" placeholder="e.g. B8 S4 downpipe preorder - round 1" value="' + esc(D.title) + '" oninput="GO.dset(\'title\',this.value,1)"/></div></div>'
+    + '<div class="fld"><label class="lb" for="pl-prod">Product (from Fitment)</label><input class="in" id="pl-prod" list="pl-prod-list" placeholder="' + (F.loaded ? 'Type a product name or SKU' : 'Loading products...') + '" value="' + esc(D.product_title ? D.product_title + (D.sku ? ' [' + D.sku + ']' : '') : '') + '" onchange="GO.pickProduct(this.value)"/>'
+    + '<datalist id="pl-prod-list">' + F.products.slice(0, 3000).map(function (p) { return '<option value="' + esc((p.title || p.handle) + (p.sku ? ' [' + p.sku + ']' : '')) + '">'; }).join('') + '</datalist>'
+    + '<div class="hint">Picking a product fills in the platforms it fits and its store link. Leave empty for a general update and pick platforms yourself.</div></div>'
+    + '<div class="fld"><label class="lb">Platforms</label><div class="chips">' + (D.platforms.length ? D.platforms.map(function (k) { return '<span class="chip">' + esc(k) + '<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.dPlat(' + js(k) + ',0)">&times;</button></span>'; }).join('') : '<span class="mu">none picked</span>') + '</div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="pl-plat-add" list="pl-plat-list" placeholder="Add a platform"/><datalist id="pl-plat-list">' + allPlatforms().map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.dPlat(document.getElementById(\'pl-plat-add\').value,1)">Add</button></div>'
+    + '<div style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap"><label class="chk"><input type="checkbox"' + (D.wide ? ' checked' : '') + ' onchange="GO.dset(\'wide\',this.checked)"/> Include make-wide groups</label><label class="chk"><input type="checkbox"' + (D.showAll ? ' checked' : '') + ' onchange="GO.dset(\'showAll\',this.checked)"/> Show every group</label></div></div>'
+    + '</div></div>';
+  h += '<div class="cd half"><div class="ch"><span class="step"><i>3</i>Wording, link and comment</span></div><div class="pd">'
+    + '<div class="fld"><label class="lb" for="pl-cap">Post text</label><textarea class="in" id="pl-cap" style="min-height:120px" placeholder="Write the post. Use {group} {platform} {product} and Group Ops fills them in per group." oninput="GO.dset(\'caption\',this.value,1)">' + esc(D.caption) + '</textarea>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="bt sm" type="button" onclick="GO.aiCaption()">Write it with AI</button><button class="bt sm" type="button" onclick="GO.aiVariants()">Make different wordings per group</button><button class="bt sm" type="button" onclick="GO.fromSocial()">Reuse a Social Publisher post</button></div>'
+    + '<div class="hint">' + (D.variants.length ? '<b>' + D.variants.length + ' alternate wordings</b> will be rotated across the groups so the same text is not pasted everywhere. <a href="#" onclick="GO.showVariants();return false">View / edit</a> - <a href="#" onclick="GO.clearVariants();return false">remove</a>' : 'Tip: identical text pasted into many groups is what Facebook flags as spam. Use different wordings.') + '</div></div>'
+    + '<div class="fr"><div class="fld" style="flex:3 1 240px"><label class="lb" for="pl-link">Link (goes in the follow-up comment)</label><input class="in" id="pl-link" placeholder="' + SITE + '/products/..." value="' + esc(D.link_url) + '" oninput="GO.dset(\'link_url\',this.value,1)"/></div>'
+    + '<div class="fld"><label class="lb" for="pl-utm">Campaign tag</label><input class="in" id="pl-utm" placeholder="b8-downpipe-preorder" value="' + esc(D.utm_campaign) + '" oninput="GO.dset(\'utm_campaign\',this.value,1)"/></div></div>'
+    + '<div class="fld"><label class="lb" for="pl-com">Follow-up comment (added once the post is live)</label><textarea class="in" id="pl-com" style="min-height:56px" oninput="GO.dset(\'comment_text\',this.value,1)">' + esc(D.comment_text) + '</textarea><div class="hint">{link} becomes the tracked link for that group and employee, so you can see in Shopify / analytics which group sent the visit. Leave empty for no comment.</div></div>'
+    + '<div class="fld"><label class="lb" for="pl-img">Image link (optional, for the employee to download)</label><input class="in" id="pl-img" value="' + esc(D.image_url) + '" oninput="GO.dset(\'image_url\',this.value,1)"/></div>'
+    + '</div></div>';
+  h += '<div class="cd"><div class="ch"><span class="step"><i>2</i>Where, who and when</span><span class="sp"></span>'
+    + '<label class="lb" style="margin:0" for="pl-start">First post at</label><input class="in sm" id="pl-start" type="datetime-local" value="' + esc(D.start) + '" onchange="GO.dset(\'start\',this.value)"/>'
+    + '<label class="lb" style="margin:0" for="pl-stag">Minutes apart</label><input class="in sm" id="pl-stag" type="number" min="0" style="width:70px" value="' + esc(D.stagger) + '" onchange="GO.dset(\'stagger\',+this.value||0)"/>'
+    + '<button class="bt tl sm" type="button" onclick="GO.autoAssign()">Auto-pick people and times</button><button class="bt sm" type="button" onclick="GO.dAll(1)">Select all ready</button><button class="bt sm" type="button" onclick="GO.dAll(0)">Clear</button></div>'
+    + '<div id="pl-targets"></div><div class="df" id="pl-foot" style="border-radius:0 0 10px 10px"></div></div>';
+  h += '<div class="cd"><div class="ch">Saved posts <span class="n">drafts and scheduled posts from the last 6 months</span></div>' + postsTable() + '</div>';
+  return h;
+}
+function paintTargets() {
+  var el = $('pl-targets'); if (!el) return;
+  var D = S.draft, rows = draftGroups(), emps = activeEmps(), post = draftPostLike(), nOn = 0, nWarn = 0, nBlock = 0;
+  if (!rows.length) { el.innerHTML = '<div class="empty">' + (S.groups.length ? '<b>Pick a product or platform</b>Matching groups appear here. Or tick "Show every group".' : '<b>No groups in the library yet</b>Add groups on the Groups tab first.') + '</div>'; }
+  else {
+    el.innerHTML = '<div class="ov"><table><thead><tr><th style="width:30px"></th><th>Group</th><th>Rules</th><th>Posted by</th><th>When</th><th>Checks</th></tr></thead><tbody>' + rows.map(function (r) {
+      var g = r.g, t = D.targets[g.id] || {}, lock = D.locked[g.id];
+      if (lock) { var si = stageInfo(stage(lock)); return '<tr><td></td><td><b>' + esc(g.name) + '</b></td><td>' + rulePills(g) + '</td><td>' + esc(empName(lock.email)) + '</td><td class="nw">' + fmtDT(lock.posted_at || lock.scheduled_at) + '</td><td>' + pill(si.c, si.l) + ' <span class="mu">already handled - cannot change here</span></td></tr>'; }
+      var w = t.on ? ruleCheck(g, t.email, t.when ? new Date(t.when) : null, post, draftExtra(g.id)) : [];
+      if (t.on) { nOn++; w.forEach(function (x) { if (x.block) nBlock++; else nWarn++; }); }
+      var eo = '<option value="">Choose...</option>' + emps.map(function (e) { var st = mem(g.id, e.email); return '<option value="' + esc(e.email) + '"' + (t.email === e.email ? ' selected' : '') + '>' + esc(empName(e.email)) + (st === 'member' ? '' : ' (' + memLabel(st).l.toLowerCase() + ')') + '</option>'; }).join('');
+      return '<tr><td><input type="checkbox" aria-label="Post in ' + esc(g.name) + '"' + (t.on ? ' checked' : '') + ' onchange="GO.dTarget(\'' + g.id + '\',\'on\',this.checked)"/></td>'
+        + '<td style="max-width:300px"><b>' + esc(g.name) + '</b> ' + (r.match === 'make' ? pill('x', 'make-wide') : r.match === 'platform' ? '' : r.match === 'all' ? pill('x', 'other') : '') + (g.state === 'candidate' ? ' ' + pill('y', 'unverified') : '') + '<div class="mu" style="font-size:11.5px">' + (g.members ? num(g.members) + ' members - ' : '') + 'last post ' + (lastPosted(g.id) ? ago(lastPosted(g.id)) : 'never') + '</div></td>'
+        + '<td>' + rulePills(g) + '</td>'
+        + '<td><select class="in sm" style="max-width:190px" aria-label="Employee for ' + esc(g.name) + '" onchange="GO.dTarget(\'' + g.id + '\',\'email\',this.value)"' + (t.on ? '' : ' disabled') + '>' + eo + '</select></td>'
+        + '<td><input class="in sm" type="datetime-local" aria-label="Time for ' + esc(g.name) + '" value="' + esc(t.when || '') + '" onchange="GO.dTarget(\'' + g.id + '\',\'when\',this.value)"' + (t.on ? '' : ' disabled') + '/></td>'
+        + '<td style="min-width:220px">' + (!t.on ? '<span class="mu">not selected</span>' : w.length ? w.map(function (x) { return '<div class="warn' + (x.block ? ' block' : '') + '" style="margin:2px 0">' + esc(x.msg) + '</div>'; }).join('') : pill('g', 'All clear')) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  var f = $('pl-foot'); if (!f) return;
+  f.innerHTML = '<div style="flex:1 1 260px"><b>' + nOn + ' group' + (nOn === 1 ? '' : 's') + ' selected</b>' + (nBlock ? ' - ' + pill('r', nBlock + ' cannot work') : '') + (nWarn ? ' - ' + pill('y', nWarn + ' rule warning' + (nWarn > 1 ? 's' : '')) : '') + (nOn && !nWarn && !nBlock ? ' - ' + pill('g', 'no warnings') : '')
+    + (nWarn ? '<div style="margin-top:6px"><label class="lb" for="pl-reason">Reason for going ahead despite the warnings (saved in the log)</label><input class="in" id="pl-reason" placeholder="e.g. admin gave us the OK by message" value="' + esc(D.reason) + '" oninput="GO.dset(\'reason\',this.value,1)"/></div>' : '') + '</div>'
+    + '<button class="bt" type="button" onclick="GO.newPost()">Start over</button><button class="bt" type="button" onclick="GO.previewDraft()">Preview</button><button class="bt tl" type="button" onclick="GO.savePost(\'draft\')">Save as draft</button><button class="bt p" type="button" onclick="GO.savePost(\'scheduled\')"' + (nOn ? '' : ' disabled') + '>Schedule ' + (nOn || '') + ' post' + (nOn === 1 ? '' : 's') + '</button>';
+}
+function postsTable() {
+  if (!S.posts.length) return '<div class="empty">No saved posts yet.</div>';
+  var byP = {}; S.targets.forEach(function (t) { (byP[t.post_id] = byP[t.post_id] || []).push(t); });
+  return '<div class="ov"><table><thead><tr><th>Post</th><th>Type</th><th>Platforms</th><th>Progress</th><th>Created</th><th></th></tr></thead><tbody>' + S.posts.slice(0, 60).map(function (p) {
+    var ts = byP[p.id] || [], c = {}; ts.forEach(function (t) { var s = stage(t); c[s] = (c[s] || 0) + 1; });
+    var prog = ts.length ? STAGES.filter(function (s) { return c[s.k]; }).map(function (s) { return pill(s.c, c[s.k] + ' ' + s.l.toLowerCase().replace('awaiting admin approval', 'pending').replace('live - add link comment', 'need comment').replace('declined / removed', 'problem')); }).join(' ') : '<span class="mu">no groups</span>';
+    return '<tr><td style="max-width:300px"><b>' + esc(p.title || p.product_title || '(untitled)') + '</b><div class="mu" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(String(p.caption || '').slice(0, 90)) + '</div></td><td>' + pill(p.status === 'scheduled' ? 'b' : p.status === 'cancelled' ? 'x' : 'y', p.status === 'scheduled' ? 'Scheduled' : p.status === 'cancelled' ? 'Cancelled' : 'Draft') + ' <span class="mu">' + esc((KINDS.filter(function (k) { return k.k === p.kind; })[0] || {}).l || '') + '</span></td><td>' + platChips({ platforms: p.platforms, makes: [] }, 2) + '</td><td>' + prog + '</td><td class="nw mu">' + fmtD(p.created_at) + ' ' + esc(String(p.created_by || '').split('@')[0]) + '</td>'
+      + '<td class="nw" style="text-align:right"><button class="bt sm" type="button" onclick="GO.openPost(\'' + p.id + '\')">Open</button> <button class="bt sm" type="button" onclick="GO.dupPost(\'' + p.id + '\')">Duplicate</button> <button class="bt sm dg" type="button" onclick="GO.delPost(\'' + p.id + '\')">Delete</button></td></tr>';
+  }).join('') + '</tbody></table></div>';
+}
+
+/* ---------------- TRACKER ---------------- */
+function trackerTargets() {
+  var f = S.tf, q = f.q.toLowerCase();
+  return S.targets.filter(function (t) {
+    if (f.who === 'mine' && t.email !== S.me) return false;
+    if (f.who !== 'all' && f.who !== 'mine' && t.email !== f.who) return false;
+    if (f.post && t.post_id !== f.post) return false;
+    if (q) { var g = S.ix.G[t.group_id] || {}, p = S.ix.P[t.post_id] || {}; if (((g.name || '') + ' ' + (p.title || '') + ' ' + (p.product_title || '') + ' ' + empName(t.email)).toLowerCase().indexOf(q) < 0) return false; }
+    return true;
+  });
+}
+function targetCard(t) {
+  var g = S.ix.G[t.group_id] || { name: '(deleted group)' }, p = S.ix.P[t.post_id] || {}, s = stage(t), id = t.id, a = '';
+  var open = g.url ? '<a class="bt sm" href="' + href(g.url) + '" target="_blank" rel="noopener">Open group</a>' : '';
+  if (s === 'due' || s === 'scheduled') a = open + '<button class="bt sm" type="button" onclick="GO.copyCaption(\'' + id + '\')">Copy post</button>' + (p.image_url ? '<a class="bt sm" href="' + href(p.image_url) + '" target="_blank" rel="noopener">Image</a>' : '') + '<button class="bt p sm" type="button" onclick="GO.markPosted(\'' + id + '\')">Mark posted</button>';
+  else if (s === 'pending') a = (t.post_url ? '<a class="bt sm" href="' + href(t.post_url) + '" target="_blank" rel="noopener">Open post</a>' : open) + '<button class="bt tl sm" type="button" onclick="GO.markApproved(\'' + id + '\')">It is live</button><button class="bt sm dg" type="button" onclick="GO.markProblem(\'' + id + '\',\'declined\')">Declined</button>';
+  else if (s === 'comment') a = (t.post_url ? '<a class="bt sm" href="' + href(t.post_url) + '" target="_blank" rel="noopener">Open post</a>' : open) + '<button class="bt sm" type="button" onclick="GO.copyComment(\'' + id + '\')">Copy comment</button><button class="bt p sm" type="button" onclick="GO.markComment(\'' + id + '\')">Comment added</button>';
+  else if (s === 'done') a = (t.post_url ? '<a class="bt sm" href="' + href(t.post_url) + '" target="_blank" rel="noopener">Open post</a>' : '') + '<button class="bt sm dg" type="button" onclick="GO.markProblem(\'' + id + '\',\'removed\')">Got removed</button>';
+  a += '<button class="bt sm" type="button" title="Details, reschedule, reassign, skip" onclick="GO.targetMore(\'' + id + '\')">More</button>';
+  var when = s === 'scheduled' ? fmtDT(t.scheduled_at) + ' (' + ago(t.scheduled_at) + ')' : s === 'due' ? 'was due ' + ago(t.scheduled_at) : s === 'pending' ? 'posted ' + ago(t.posted_at) : s === 'comment' ? 'live ' + ago(t.approved_at || t.posted_at) : s === 'done' ? 'finished ' + ago(t.comment_at || t.approved_at || t.posted_at) : memoStatus(t) + ' ' + ago(t.updated_at);
+  var ov = (t.rule_warnings && t.rule_warnings.length) ? ' ' + pill('y', 'override', t.rule_warnings.map(function (w) { return w.msg; }).join(' | ') + (t.override_reason ? ' -- reason: ' + t.override_reason : '')) : '';
+  return '<div class="tc ' + s + '"><b title="' + esc(g.name) + '">' + esc(g.name) + '</b><div class="m">' + esc(p.title || p.product_title || 'post') + '<br><span class="av member" style="margin-right:4px;width:20px;height:20px;border:0">' + esc(initials(t.email)) + '</span>' + esc(empName(t.email)) + ' - ' + esc(when) + ov + (t.note ? '<br><i>' + esc(t.note) + '</i>' : '') + '</div><div class="ac">' + a + '</div></div>';
+}
+function memoStatus(t) { return t.status === 'declined' ? 'declined' : t.status === 'removed' ? 'removed' : t.status; }
+function viewTracker() {
+  var f = S.tf, ts = trackerTargets(), cols = {};
+  STAGES.forEach(function (s) { cols[s.k] = []; });
+  ts.forEach(function (t) { var s = stage(t); if (!cols[s]) return; if (s === 'done' && daysSince(t.comment_at || t.approved_at || t.posted_at || t.updated_at) > 14) return; if (s === 'problem' && daysSince(t.updated_at) > 30) return; cols[s].push(t); });
+  cols.scheduled.sort(function (a, b) { return String(a.scheduled_at).localeCompare(String(b.scheduled_at)); });
+  cols.due.sort(function (a, b) { return String(a.scheduled_at).localeCompare(String(b.scheduled_at)); });
+  ['pending', 'comment'].forEach(function (k) { cols[k].sort(function (a, b) { return String(a.posted_at).localeCompare(String(b.posted_at)); }); });
+  ['done', 'problem'].forEach(function (k) { cols[k].sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); }); });
+  var who = [{ k: 'all', l: 'Everyone' }, { k: 'mine', l: 'Just me' }].concat(S.emps.map(function (e) { return { k: e.email, l: empName(e.email) }; }));
+  var h = '<div class="cd"><div class="ch">Post pipeline <span class="n">every post in every group, by where it stands</span></div>'
+    + '<div class="bar"><select class="in" aria-label="Whose posts" onchange="GO.tset(\'who\',this.value)">' + opts(who, f.who) + '</select>'
+    + '<select class="in" aria-label="Which post" onchange="GO.tset(\'post\',this.value)">' + opt('', 'All posts', f.post) + S.posts.filter(function (p) { return p.status !== 'draft'; }).slice(0, 80).map(function (p) { return opt(p.id, p.title || p.product_title || '(untitled)', f.post); }).join('') + '</select>'
+    + '<input class="in q" placeholder="Search group, post or person" value="' + esc(f.q) + '" oninput="GO.tq(this.value)"/>'
+    + '<span class="mu">Done shows 14 days, problems 30 days</span></div>';
+  if (!S.targets.length) h += '<div class="empty"><b>Nothing scheduled yet</b>Plan a post in the Post Planner and it shows up here.<br><br><button class="bt p" type="button" onclick="GO.go(\'planner\')">Plan a post</button></div>';
+  else h += '<div class="board" id="tr-board">' + STAGES.map(function (s) { return '<div class="col"><h3>' + pill(s.c, cols[s.k].length) + ' ' + s.l + '</h3><div class="list">' + (cols[s.k].length ? cols[s.k].slice(0, 80).map(targetCard).join('') : '<div class="mu" style="padding:10px;text-align:center;font-size:12px">nothing</div>') + '</div></div>'; }).join('') + '</div>';
+  return h + '</div>';
+}
+
+/* ---------------- TEAM & BAN CHECKS ---------------- */
+function viewTeam() {
+  var emps = activeEmps(), due = checksDue(), h = '';
+  if (!S.emps.length) return '<div class="cd"><div class="empty"><b>No employees yet</b>Choose who posts in groups.<br><br><button class="bt p" type="button" onclick="GO.go(\'settings\')">Open Settings</button></div></div>';
+  var mineFirst = due.slice().sort(function (a, b) { return ((a.email === S.me) ? 0 : 1) - ((b.email === S.me) ? 0 : 1) || String(a.last_checked_at || '').localeCompare(String(b.last_checked_at || '')); });
+  h += '<div class="cd"><div class="ch">Ban check <span class="n">memberships nobody has looked at in ' + (S.set.check_days || 14) + '+ days. Each person checks their own: open the group, see if you can still post, tap the answer.</span></div>'
+    + (mineFirst.length ? mineFirst.slice(0, 40).map(function (m) {
+      var g = S.ix.G[m.group_id], k = "'" + m.group_id + "'," + js(m.email);
+      return '<div class="row">' + pill(memLabel(m.status).c, memLabel(m.status).l) + '<div class="t"><b>' + esc(g.name) + '</b><span>' + esc(empName(m.email)) + (m.email === S.me ? ' (you)' : '') + ' - last checked ' + (m.last_checked_at ? ago(m.last_checked_at) : 'never') + '</span></div>'
+        + (g.url ? '<a class="bt sm" href="' + href(g.url) + '" target="_blank" rel="noopener">Open group</a>' : '')
+        + '<button class="bt tl sm" type="button" onclick="GO.checkMem(' + k + ',\'member\')">Still in, can post</button><button class="bt sm" type="button" onclick="GO.checkMem(' + k + ',\'requested\')">Still pending</button><button class="bt sm" type="button" onclick="GO.checkMem(' + k + ',\'restricted\')">Restricted</button><button class="bt sm dg" type="button" onclick="GO.checkMem(' + k + ',\'banned\')">Banned</button><button class="bt sm dg" type="button" onclick="GO.checkMem(' + k + ',\'removed\')">Removed</button></div>';
+    }).join('') + (mineFirst.length > 40 ? '<div class="hint" style="padding:8px 14px">' + (mineFirst.length - 40) + ' more after these.</div>' : '') : '<div class="empty"><b>All checked</b>Every membership was confirmed in the last ' + (S.set.check_days || 14) + ' days.</div>') + '</div>';
+  var f = S.mf, q = f.q.toLowerCase();
+  var rows = S.groups.filter(function (g) {
+    if (g.state === 'dead') return false;
+    if (q && g.name.toLowerCase().indexOf(q) < 0) return false;
+    if (f.platform && (g.platforms || []).indexOf(f.platform) < 0 && (g.makes || []).indexOf(platMake(f.platform)) < 0) return false;
+    var ms = groupMems(g.id);
+    if (f.only === 'problem' && !ms.some(function (m) { return m.status === 'banned' || m.status === 'removed' || m.status === 'restricted'; })) return false;
+    if (f.only === 'nobody' && ms.some(function (m) { return m.status === 'member'; })) return false;
+    if (f.only === 'pending' && !ms.some(function (m) { return m.status === 'requested'; })) return false;
+    return true;
+  });
+  h += '<div class="cd"><div class="ch">Who is in which group <span class="n">click a cell to change it</span></div>'
+    + '<div class="bar"><input class="in q" placeholder="Search groups" value="' + esc(f.q) + '" oninput="GO.mq(this.value)"/><select class="in" onchange="GO.mset(\'platform\',this.value)">' + opts(allPlatforms(), f.platform, 'All platforms') + '</select>'
+    + '<select class="in" onchange="GO.mset(\'only\',this.value)">' + opts([{ k: 'problem', l: 'Has a ban / removal / restriction' }, { k: 'nobody', l: 'Nobody is a member' }, { k: 'pending', l: 'Has a pending request' }], f.only, 'All groups') + '</select></div>'
+    + '<div id="mx-rows">' + matrixTable(rows, emps) + '</div></div>';
+  return h;
+}
+function matrixTable(rows, emps) {
+  if (!emps.length) return '<div class="empty">No active employees. Switch someone on in Settings.</div>';
+  if (!rows.length) return '<div class="empty">No groups match.</div>';
+  return '<div class="ov" style="max-height:70vh"><table class="mx"><thead><tr><th>Group</th>' + emps.map(function (e) { return '<th title="' + esc(e.email) + '">' + esc(empName(e.email)) + '</th>'; }).join('') + '</tr></thead><tbody>'
+    + rows.slice(0, 300).map(function (g) {
+      return '<tr><td><a href="#" onclick="GO.editGroup(\'' + g.id + '\');return false" style="color:inherit;text-decoration:none"><b>' + esc(g.name) + '</b></a> ' + (g.state === 'candidate' ? pill('y', 'unverified') : '') + '</td>' + emps.map(function (e) {
+        var st = mem(g.id, e.email), L = memLabel(st);
+        return '<td><span class="mc ' + st + '" role="button" tabindex="0" onclick="GO.memMenu(\'' + g.id + '\',' + js(e.email) + ')" onkeydown="if(event.key===\'Enter\')this.click()">' + (st === 'none' ? '-' : esc(L.l)) + '</span></td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+/* ---------------- SETTINGS ---------------- */
+function viewSettings() {
+  var st = S.set, known = {}; S.emps.forEach(function (e) { known[e.email] = 1; });
+  var avail = S.team.filter(function (t) { return t.email && !known[String(t.email).toLowerCase()]; });
+  var h = '<div class="cd two3"><div class="ch">Employees who post <span class="n">each person uses their own real Facebook profile</span><span class="sp"></span><button class="bt p sm" type="button" onclick="GO.addEmp()">+ Add employee</button></div>'
+    + (S.emps.length ? '<div class="ov"><table><thead><tr><th>Name</th><th>Facebook name</th><th class="num">Daily cap</th><th class="num">Groups joined</th><th>Posting</th><th></th></tr></thead><tbody>' + S.emps.map(function (e) {
+      var n = S.mems.filter(function (m) { return m.email === e.email && m.status === 'member'; }).length, b = S.mems.filter(function (m) { return m.email === e.email && (m.status === 'banned' || m.status === 'removed'); }).length;
+      return '<tr><td><b>' + esc(empName(e.email)) + '</b><div class="mu" style="font-size:11.5px">' + esc(e.email) + '</div></td><td>' + (e.fb_url ? '<a href="' + href(e.fb_url) + '" target="_blank" rel="noopener">' + esc(e.fb_name || 'profile') + '</a>' : esc(e.fb_name || '')) + '</td><td class="num">' + (e.daily_cap || 'no cap') + '</td><td class="num">' + n + (b ? ' <span style="color:var(--red)">(' + b + ' bans)</span>' : '') + '</td>'
+        + '<td>' + (e.active ? pill('g', 'Active') : pill('x', 'Off')) + ' ' + pill('x', 'Level 1') + '</td><td class="nw" style="text-align:right"><button class="bt sm" type="button" onclick="GO.editEmp(' + js(e.email) + ')">Edit</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<div class="empty"><b>Nobody yet</b>Add the TGK employees who will join and post in groups.</div>')
+    + (avail.length ? '<div class="pd" style="border-top:1px solid var(--bd)"><span class="lb">Quick add from the TGK team list</span><div class="chips">' + avail.map(function (t) { return '<button class="bt sm" type="button" onclick="GO.quickEmp(' + js(t.email) + ')">+ ' + esc(t.display_name || t.email) + '</button>'; }).join('') + '</div></div>' : '') + '</div>';
+  h += '<div class="cd third"><div class="ch">Defaults</div><div class="pd">'
+    + '<div class="fr"><div class="fld"><label class="lb" for="st-time">Usual first-post time</label><input class="in" id="st-time" type="time" value="' + esc(st.default_time) + '"/></div><div class="fld"><label class="lb" for="st-stag">Minutes between posts</label><input class="in" id="st-stag" type="number" min="0" value="' + esc(st.stagger_min) + '"/></div></div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="st-gap">Min minutes between one person\'s posts</label><input class="in" id="st-gap" type="number" min="0" value="' + esc(st.emp_gap_min) + '"/></div><div class="fld"><label class="lb" for="st-chk">Re-check memberships every (days)</label><input class="in" id="st-chk" type="number" min="1" value="' + esc(st.check_days) + '"/></div></div>'
+    + '<div class="fld"><label class="lb" for="st-nudge">Flag pending posts after (hours)</label><input class="in" id="st-nudge" type="number" min="1" value="' + esc(st.pending_nudge_hours) + '"/></div>'
+    + '<div class="fld"><label class="lb" for="st-com">Default follow-up comment</label><textarea class="in" id="st-com" style="min-height:56px">' + esc(st.comment_tpl) + '</textarea></div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="st-src">utm_source</label><input class="in" id="st-src" value="' + esc(st.utm_source) + '"/></div><div class="fld"><label class="lb" for="st-med">utm_medium</label><input class="in" id="st-med" value="' + esc(st.utm_medium) + '"/></div></div>'
+    + '<button class="bt p" type="button" onclick="GO.saveSet()">Save defaults</button></div></div>';
+  h += '<div class="cd half"><div class="ch">Activity log <span class="n">who did what, including every rule override</span><span class="sp"></span><button class="bt sm" type="button" onclick="GO.loadLog()">' + (S.log ? 'Reload' : 'Show log') + '</button></div>'
+    + (S.log ? (S.log.length ? '<div class="ov" style="max-height:420px"><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>' + S.log.slice(0, 300).map(function (l) { return '<tr><td class="nw mu">' + fmtDT(l.at) + '</td><td>' + esc(String(l.email || '').split('@')[0]) + '</td><td>' + pill(l.kind === 'override' ? 'y' : /ban|removed|declined/.test(l.kind + ' ' + l.detail) ? 'r' : 'x', l.kind) + '</td><td>' + esc(l.detail) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty">Nothing logged yet.</div>') : '<div class="empty">Press "Show log" to load the last 300 actions.</div>') + '</div>';
+  h += '<div class="cd half"><div class="ch">Connections</div><div class="pd">'
+    + '<div class="row" style="padding:8px 0">' + pill(S.fit.loaded ? 'g' : S.fit.err ? 'r' : 'x', S.fit.loaded ? 'Connected' : S.fit.err ? 'Error' : 'Loading') + '<div class="t"><b>Fitment</b><span>' + (S.fit.loaded ? S.fit.vehicles.length + ' vehicles, ' + S.fit.products.length + ' products, ' + Object.keys(S.fit.plat).length + ' platforms, ' + S.fit.search.length + ' search rows (90 days). Read only.' : esc(S.fit.err || 'reading...')) + '</span></div></div>'
+    + '<div class="row" style="padding:8px 0">' + pill('g', 'Connected') + '<div class="t"><b>FB Group Finder</b><span>Import its saved library on the Groups tab. Group Ops reads it and never changes it.</span></div></div>'
+    + '<div class="row" style="padding:8px 0">' + pill('g', 'Connected') + '<div class="t"><b>Social Publisher</b><span>Reuse any post text from it in the Post Planner. Read only.</span></div></div>'
+    + '<div class="row" style="padding:8px 0">' + pill(S.team.length ? 'g' : 'x', S.team.length ? 'Connected' : 'Empty') + '<div class="t"><b>Team list (Notes / ERP)</b><span>' + S.team.length + ' people available for quick add.</span></div></div>'
+    + '<div class="row" style="padding:8px 0">' + pill('x', 'Info') + '<div class="t"><b>Database tables</b><span>go_groups, go_employees, go_memberships, go_posts, go_targets, go_log</span></div><button class="bt sm" type="button" onclick="GO.showSql()">View setup SQL</button></div>'
+    + '</div></div>';
+  return h;
+}
+/* ====================================================================================================
+   ACTIONS
+   ==================================================================================================== */
+function keepFocus(id) { render(); var el = $(id); if (el) { el.focus(); try { var n = el.value.length; el.setSelectionRange(n, n); } catch (e) {} } }
+function fail(e, what) { if (e && e.code === 'AUTH') { toast('Your sign-in has run out. Reload the Command Center and sign in again.', 'bad'); return; } toast((what || 'That did not save') + ': ' + ((e && e.message) || e), 'bad'); }
+function replaceIn(arr, row, key) { key = key || 'id'; var i = arr.findIndex(function (x) { return x[key] === row[key]; }); if (i >= 0) arr[i] = row; else arr.push(row); }
+function parseMembers(v) { if (v == null || v === '') return null; if (typeof v === 'number') return Math.round(v); var s = String(v).replace(/,/g, '').trim().toLowerCase(), m = s.match(/([\d.]+)\s*([km])?/); if (!m) return null; var n = parseFloat(m[1]); if (m[2] === 'k') n *= 1e3; if (m[2] === 'm') n *= 1e6; return isFinite(n) ? Math.round(n) : null; }
+function val(id) { var e = $(id); return e ? String(e.value).trim() : ''; }
+
+var GO = window.GO = {};
+GO.closeModal = closeModal; GO.closeDrawer = closeDrawer;
+GO.go = function (v) { S.view = v; closeDrawer(); render(); $('main').scrollTop = 0; };
+GO.copySql = function () { copyText(SETUP_SQL, 'Setup SQL'); };
+GO.showSql = function () { modal('Database setup SQL', '<p style="margin-top:0">Already run once. Safe to run again after an update (it only adds what is missing).</p><pre class="sql">' + esc(SETUP_SQL) + '</pre>', [{ label: 'Copy the SQL', cls: 'p', fn: GO.copySql, keep: true }, { label: 'Close' }], true); };
+GO.refresh = async function (loud) {
+  try {
+    S.err = ''; var tok = await token();
+    if (!tok) { S.authErr = true; render(); return; }
+    S.authErr = false; await loadCore(); S.needSetup = false; S.ready = true;
+    if (loud && S.ready) toast('Up to date', 'ok', 1500);
+  } catch (e) {
+    if (e.code === 'NO_TABLE') { S.needSetup = true; S.err = e.message; } else if (e.code === 'AUTH') S.authErr = true; else { S.err = e.message || String(e); if (S.ready) toast('Could not refresh: ' + S.err, 'bad'); }
+  }
+  render();
+  if (loud && S.ready && !S.fit.loaded) loadFitment().then(render);
+};
+
+/* ---------- overview ---------- */
+GO.covQ = function (v) { S.cov.q = v; var el = $('cov-rows'); if (!el) return render(); var q = v.toLowerCase(); el.innerHTML = covTable(coverage().filter(function (r) { return (!q || r.key.toLowerCase().indexOf(q) >= 0) && (!S.cov.gaps || (!r.gv && (r.n > 0 || r.s > 0))); }).sort(function (x, y) { return (y.s - x.s) || (y.n - x.n) || x.key.localeCompare(y.key); })); };
+GO.covGaps = function (on) { S.cov.gaps = !!on; render(); };
+GO.filterGroups = function (k, v) { S.gf = { q: '', platform: '', state: '', rule: '', sort: 'name', dir: 1 }; S.gf[k] = v; GO.go('groups'); };
+GO.trackMine = function () { S.tf.who = 'mine'; S.tf.post = ''; S.tf.q = ''; GO.go('tracker'); };
+
+/* ---------- groups ---------- */
+GO.gq = function (v) { S.gf.q = v; var el = $('g-rows'); if (el) el.innerHTML = groupsTable(filteredGroups()); else render(); };
+GO.gset = function (k, v) { S.gf[k] = v; render(); };
+GO.gclear = function () { S.gf.q = ''; S.gf.platform = ''; S.gf.state = ''; S.gf.rule = ''; render(); };
+GO.sortGroups = function (k) { if (S.gf.sort === k) S.gf.dir = -S.gf.dir; else { S.gf.sort = k; S.gf.dir = (k === 'members' || k === 'last') ? -1 : 1; } render(); };
+var GF = null;                                             /* the group being edited in the drawer */
+function gfPaint() {
+  function chips(list, kind) { return list.length ? list.map(function (k) { return '<span class="chip">' + esc(k) + '<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.gfDel(\'' + kind + '\',' + js(k) + ')">&times;</button></span>'; }).join('') : '<span class="mu">none</span>'; }
+  if ($('gf-plats')) $('gf-plats').innerHTML = chips(GF.plats, 'plat');
+  if ($('gf-makes')) $('gf-makes').innerHTML = chips(GF.makes, 'make');
+}
+GO.gfAdd = function (kind) { var id = kind === 'plat' ? 'gf-plat-add' : 'gf-make-add', v = val(id); if (!v) return; var a = kind === 'plat' ? GF.plats : GF.makes; if (a.indexOf(v) < 0) a.push(v); $(id).value = ''; gfPaint(); };
+GO.gfDel = function (kind, k) { if (kind === 'plat') GF.plats = GF.plats.filter(function (x) { return x !== k; }); else GF.makes = GF.makes.filter(function (x) { return x !== k; }); gfPaint(); };
+GO.editGroup = function (id, preset) {
+  var g = id ? S.ix.G[id] : Object.assign({ state: 'candidate', priority: 2, platforms: [], makes: [], promo_days: [] }, preset || {});
+  if (!g) return;
+  GF = { id: id || '', plats: (g.platforms || []).slice(), makes: (g.makes || []).slice() };
+  openDrawer(id ? 'Edit group' : 'Add group', groupForm(g),
+    '<button class="bt p" type="button" onclick="GO.saveGroup()">Save group</button>' + (id && g.state === 'candidate' ? '<button class="bt tl" type="button" onclick="GO.verifyGroup(\'' + id + '\')">Verify</button>' : '') + '<span class="sp"></span>' + (id ? '<button class="bt dg" type="button" onclick="GO.deleteGroup(\'' + id + '\')">Delete</button>' : ''));
+  gfPaint();
+};
+function gfRead() {
+  ['plat', 'make'].forEach(function (k) { if (val(k === 'plat' ? 'gf-plat-add' : 'gf-make-add')) GO.gfAdd(k); });   /* typed but not added yet */
+  var days = []; document.querySelectorAll('#gf-days .day.on').forEach(function (d) { days.push(+d.getAttribute('data-d')); });
+  var url = val('gf-url');
+  return { name: val('gf-name'), url: url ? cleanUrl(url) : '', url_key: url ? normUrl(url) : null, members: val('gf-members') === '' ? null : Math.max(0, parseInt(val('gf-members'), 10) || 0), privacy: val('gf-privacy'), state: val('gf-state') || 'candidate',
+    priority: parseInt(val('gf-priority'), 10) || 2, platforms: GF.plats.slice(), makes: GF.makes.slice(), vendors_allowed: val('gf-vendors') || 'unknown', approval_required: val('gf-approval') || 'unknown', link_policy: val('gf-link') || 'unknown',
+    promo_days: days, min_days_between: Math.max(0, parseInt(val('gf-gap'), 10) || 0), max_per_week: Math.max(0, parseInt(val('gf-week'), 10) || 0), rules_text: $('gf-rules').value, notes: $('gf-notes').value };
+}
+GO.saveGroup = async function () {
+  var r = gfRead(), id = GF.id, old = id ? S.ix.G[id] : null;
+  if (!r.name) { toast('Give the group a name', 'bad'); $('gf-name').focus(); return; }
+  if (r.url && !isFbGroupUrl(r.url)) { toast('That link is not a Facebook group link (facebook.com/groups/...)', 'bad'); $('gf-url').focus(); return; }
+  if (r.url_key) { var dup = S.groups.filter(function (g) { return g.url_key === r.url_key && g.id !== id; })[0]; if (dup) { toast('That link is already in the library as "' + dup.name + '"', 'bad'); return; } }
+  if (r.state === 'verified' && (!old || old.state !== 'verified')) { r.verified_at = new Date().toISOString(); r.verified_by = S.me || null; }
+  try {
+    var row;
+    if (id) row = await upd('go_groups', 'id', id, r); else { r.source = 'manual'; r.created_by = S.me || null; row = await ins('go_groups', r); }
+    if (row) replaceIn(S.groups, row);
+    reindex(); logIt(id ? 'group_edit' : 'group_add', r.name + (old && old.state !== r.state ? ' (' + old.state + ' -> ' + r.state + ')' : ''), { g: row && row.id });
+    closeDrawer(); render(); toast('Group saved', 'ok');
+  } catch (e) { fail(e); }
+};
+GO.deleteGroup = function (id) {
+  var g = S.ix.G[id]; if (!g) return; var n = groupTargets(id).length;
+  confirmBox('Delete this group?', '<p style="margin-top:0"><b>' + esc(g.name) + '</b> will be removed from the library, along with its membership records' + (n ? ' and <b>' + n + ' post record' + (n > 1 ? 's' : '') + '</b> for this group' : '') + '. This cannot be undone.</p><p class="hint">If the group simply went away, set its state to "Dead" instead - that keeps the history.</p>', 'Delete group', async function () {
+    try { await del('go_groups', 'id', id); S.groups = S.groups.filter(function (x) { return x.id !== id; }); S.mems = S.mems.filter(function (x) { return x.group_id !== id; }); S.targets = S.targets.filter(function (x) { return x.group_id !== id; }); reindex(); logIt('group_delete', g.name); closeDrawer(); render(); toast('Group deleted', 'ok'); } catch (e) { fail(e); }
+  }, 'dg');
+};
+GO.verifyGroup = function (id) {
+  var g = S.ix.G[id]; if (!g) return;
+  modal('Verify: ' + g.name,
+    '<p style="margin-top:0">A person has to look at the group once. Open it, then answer below.</p>'
+    + (g.url ? '<p><a class="bt tl" href="' + href(g.url) + '" target="_blank" rel="noopener">Open the group in a new tab</a></p>' : '<div class="warn block">This group has no link. Add one first.</div>')
+    + '<div class="fr"><div class="fld"><label class="lb" for="vf-members">Members shown on the group</label><input class="in" id="vf-members" type="number" min="0" value="' + esc(g.members == null ? '' : g.members) + '"/></div>'
+    + '<div class="fld"><label class="lb" for="vf-privacy">Privacy</label><select class="in" id="vf-privacy">' + opts([{ k: 'public', l: 'Public' }, { k: 'private', l: 'Private' }], g.privacy || '', 'Unknown') + '</select></div></div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="vf-vendors">Vendor / promo posts</label><select class="in" id="vf-vendors">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'yes', l: 'Allowed' }, { k: 'no', l: 'Not allowed' }], g.vendors_allowed) + '</select></div>'
+    + '<div class="fld"><label class="lb" for="vf-approval">Admin approves posts</label><select class="in" id="vf-approval">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'yes', l: 'Yes' }, { k: 'no', l: 'No' }], g.approval_required) + '</select></div>'
+    + '<div class="fld"><label class="lb" for="vf-link">Links</label><select class="in" id="vf-link">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'post', l: 'OK in the post' }, { k: 'comment', l: 'Only in comments' }, { k: 'none', l: 'No links' }], g.link_policy) + '</select></div></div>'
+    + '<p class="hint">Checklist: the link opens a real group, it is about ' + esc((g.platforms || []).concat(g.makes || []).join(', ') || 'the right cars') + ', and it had posts in the last few weeks.</p>',
+    [{ label: 'Cancel' }, { label: 'Dead link / wrong group', cls: 'dg', fn: function () { verifySave(id, 'dead'); } }, { label: 'Real and active - mark verified', cls: 'p', fn: function () { verifySave(id, 'verified'); } }]);
+};
+async function verifySave(id, state) {
+  var p = { state: state, vendors_allowed: val('vf-vendors') || 'unknown', approval_required: val('vf-approval') || 'unknown', link_policy: val('vf-link') || 'unknown', privacy: val('vf-privacy') };
+  if (val('vf-members') !== '') p.members = Math.max(0, parseInt(val('vf-members'), 10) || 0);
+  if (state === 'verified') { p.verified_at = new Date().toISOString(); p.verified_by = S.me || null; }
+  try { var row = await upd('go_groups', 'id', id, p); if (row) replaceIn(S.groups, row); reindex(); logIt('verify', (row || {}).name + ' -> ' + state, { g: id }); closeDrawer(); render(); toast(state === 'verified' ? 'Marked verified' : 'Marked dead', 'ok'); } catch (e) { fail(e); }
+}
+GO.readRules = async function () {
+  var txt = $('gf-rules').value.trim(); if (txt.length < 20) { toast('Paste the group rules into the box first', 'bad'); return; }
+  toast('Reading the rules...', '', 4000);
+  try {
+    var out = aiJson(await aiText('These are the rules of a Facebook car enthusiast group. A parts brand wants to know what it may post. Read them and answer ONLY with JSON, no other text:\n{"vendors_allowed":"yes|no|unknown","approval_required":"yes|no|unknown","link_policy":"post|comment|none|unknown","promo_days":[0-6 numbers, 0=Sunday, empty if any day or not stated],"min_days_between":number (0 if not stated),"max_per_week":number (0 if not stated),"summary":"one plain sentence"}\nUse "unknown" whenever the rules do not clearly say. Do not guess.\n\nRULES:\n' + txt.slice(0, 6000), 500));
+    if (!out) throw new Error('The AI answer could not be read');
+    function setSel(id, v, ok) { if (ok.indexOf(v) >= 0) $(id).value = v; }
+    setSel('gf-vendors', out.vendors_allowed, ['yes', 'no', 'unknown']); setSel('gf-approval', out.approval_required, ['yes', 'no', 'unknown']); setSel('gf-link', out.link_policy, ['post', 'comment', 'none', 'unknown']);
+    var d = Array.isArray(out.promo_days) ? out.promo_days.map(Number) : []; document.querySelectorAll('#gf-days .day').forEach(function (el) { el.classList.toggle('on', d.indexOf(+el.getAttribute('data-d')) >= 0); });
+    if (out.min_days_between > 0) $('gf-gap').value = Math.round(out.min_days_between); if (out.max_per_week > 0) $('gf-week').value = Math.round(out.max_per_week);
+    toast('Filled in from the rules. Check it, then Save. ' + (out.summary || ''), 'ok', 7000);
+  } catch (e) { toast('Could not read the rules: ' + e.message, 'bad'); }
+};
+
+/* memberships */
+async function setMem(gid, email, status, quiet) {
+  var old = S.ix.M[gid + '|' + email], now = new Date().toISOString();
+  var row = { group_id: gid, email: email, status: status, last_checked_at: now, updated_by: S.me || null };
+  if (status === 'member' && !(old && old.since)) row.since = dayKey(now);
+  var r = await req('go_memberships?on_conflict=group_id,email', { method: 'POST', body: row, headers: { Prefer: 'resolution=merge-duplicates,return=representation' } });
+  if (r && r[0]) { S.mems = S.mems.filter(function (m) { return !(m.group_id === gid && m.email === email); }); S.mems.push(r[0]); reindex(); }
+  if (!old || old.status !== status) logIt(status === 'banned' || status === 'removed' ? 'ban' : 'member_status', empName(email) + ' in "' + ((S.ix.G[gid] || {}).name || '') + '": ' + (old ? old.status : 'none') + ' -> ' + status, { g: gid });
+  if (!quiet) toast(empName(email) + ': ' + memLabel(status).l, status === 'banned' || status === 'removed' ? 'bad' : 'ok', 2000);
+}
+GO.setMem = function (gid, email, status) { setMem(gid, email, status).then(render).catch(fail); };
+GO.checkMem = function (gid, email, status) { setMem(gid, email, status).then(render).catch(fail); };
+GO.memMenu = function (gid, email) {
+  var g = S.ix.G[gid], m = S.ix.M[gid + '|' + email], cur = m ? m.status : 'none';
+  modal(empName(email) + ' in ' + g.name,
+    (g.url ? '<p style="margin-top:0"><a class="bt sm" href="' + href(g.url) + '" target="_blank" rel="noopener">Open group</a></p>' : '')
+    + '<div class="fld"><span class="lb">Status</span><div style="display:flex;flex-wrap:wrap;gap:6px">' + MEM.map(function (x) { return '<button type="button" class="bt' + (x.k === cur ? ' tl' : '') + '" onclick="GO.memPick(\'' + gid + '\',' + js(email) + ',\'' + x.k + '\')">' + x.l + '</button>'; }).join('') + '</div></div>'
+    + '<div class="fld"><label class="lb" for="mm-note">Note</label><input class="in" id="mm-note" value="' + esc(m ? m.note : '') + '" placeholder="e.g. answered the join questions 3/12"/></div>'
+    + '<p class="hint">' + (m ? 'Last checked ' + (m.last_checked_at ? ago(m.last_checked_at) : 'never') + (m.since ? ' - member since ' + fmtD(m.since + 'T12:00:00') : '') : 'No record yet.') + '</p>', [{ label: 'Close' }]);
+};
+GO.memPick = async function (gid, email, status) {
+  var note = val('mm-note');
+  try { await setMem(gid, email, status, true); var m = S.ix.M[gid + '|' + email]; if (m && note !== (m.note || '')) { var row = await upd('go_memberships', 'id', m.id, { note: note }); if (row) { replaceIn(S.mems, row); reindex(); } } closeModal(); render(); toast(empName(email) + ': ' + memLabel(status).l, 'ok', 1800); } catch (e) { fail(e); }
+};
+GO.mq = function (v) { S.mf.q = v; var el = $('mx-rows'); if (!el) return render(); var q = v.toLowerCase(), f = S.mf; el.innerHTML = matrixTable(S.groups.filter(function (g) { return g.state !== 'dead' && (!q || g.name.toLowerCase().indexOf(q) >= 0) && (!f.platform || (g.platforms || []).indexOf(f.platform) >= 0 || (g.makes || []).indexOf(platMake(f.platform)) >= 0); }), activeEmps()); };
+GO.mset = function (k, v) { S.mf[k] = v; render(); };
+
+/* ---------- find REAL groups from Fitment (AI web search; everything lands as a candidate until a person verifies it) ---------- */
+var FIND = { key: '', busy: false, results: null, err: '' };
+function platModels(key) {
+  var m = {}; S.fit.vehicles.forEach(function (v) { if (covKey(v) === key) { var k = v.make + ' ' + v.model; var o = m[k] = m[k] || { f: 9999, t: 0 }; o.f = Math.min(o.f, v.year_from || 9999); o.t = Math.max(o.t, v.year_to || 0); } });
+  return Object.keys(m).slice(0, 12).map(function (k) { return k + (m[k].t ? ' (' + (m[k].f === 9999 ? '' : m[k].f) + '-' + m[k].t + ')' : ''); });
+}
+function findBody() {
+  var cov = coverage().filter(function (r) { return r.n > 0 || r.s > 0 || r.gv || r.gc; }).sort(function (a, b) { return ((a.gv ? 1 : 0) - (b.gv ? 1 : 0)) || (b.s - a.s) || a.key.localeCompare(b.key); });
+  var h = '<div class="fr"><div class="fld" style="flex:3 1 260px"><label class="lb" for="fd-key">Platform (from Fitment; biggest uncovered demand first)</label><select class="in" id="fd-key" onchange="GO.findKey(this.value)">' + opt('', 'Choose a platform...', FIND.key)
+    + cov.map(function (r) { return opt(r.key, r.key + '  -  ' + r.n + ' parts, ' + r.s + ' searches, ' + (r.gv + r.gc) + ' groups', FIND.key); }).join('') + (FIND.key && !cov.some(function (r) { return r.key === FIND.key; }) ? opt(FIND.key, FIND.key, FIND.key) : '') + '</select></div>'
+    + '<div class="fld"><label class="lb" for="fd-extra">Extra words (optional)</label><input class="in" id="fd-extra" placeholder="e.g. owners, USA, parts for sale"/></div></div>';
+  if (FIND.key) { var ms = platModels(FIND.key); h += '<p class="hint" style="margin-top:-4px">Fitment says this platform covers: ' + (ms.length ? esc(ms.join(', ')) : 'no vehicles listed - the search will use the platform name only') + '</p>'; }
+  h += '<div class="note">This runs a live web search and only keeps links that look like real Facebook groups. Anything it finds is added as a <b>candidate</b>. It becomes usable after a person opens the link and presses Verify - that is what keeps made-up groups out.</div>';
+  if (FIND.busy) h += '<div class="empty"><span class="spin"></span> Searching the web for ' + esc(FIND.key) + ' groups&hellip; this takes 20-60 seconds.</div>';
+  else if (FIND.err) h += '<div class="warn block" style="margin-top:12px">' + esc(FIND.err) + '</div>';
+  else if (FIND.results) {
+    var rs = FIND.results;
+    h += '<div class="step" style="margin:16px 0 8px"><i>' + rs.length + '</i>Results</div>' + (rs.length ? '<div class="ov"><table><thead><tr><th style="width:30px"></th><th>Group</th><th>Members</th><th>Proof</th><th>Library</th></tr></thead><tbody>' + rs.map(function (r, i) {
+      return '<tr><td><input type="checkbox" aria-label="Add ' + esc(r.name) + '" data-i="' + i + '"' + (r.pick ? ' checked' : '') + (r.have ? ' disabled' : '') + ' onchange="GO.findPick(' + i + ',this.checked)"/></td><td style="max-width:360px"><b>' + esc(r.name) + '</b><div style="font-size:11.5px"><a href="' + href(r.url) + '" target="_blank" rel="noopener">' + esc(normUrl(r.url)) + '</a></div>' + (r.why ? '<div class="mu" style="font-size:11.5px">' + esc(r.why) + '</div>' : '') + '</td><td class="nw">' + (r.members ? '~' + num(r.members) : '<span class="mu">?</span>') + '</td>'
+        + '<td>' + (r.seen ? pill('g', 'Link seen in search results', 'This exact link came back from the web search') : pill('y', 'Link not confirmed', 'The AI named this link but it was not in the search results. Open it before trusting it.')) + '</td><td>' + (r.have ? pill('x', 'Already have it') : pill('b', 'New')) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<div class="empty">No Facebook group links came back for this platform. Try extra words, or add groups by hand.</div>');
+  }
+  return h;
+}
+function findPaint() {
+  var n = FIND.results ? FIND.results.filter(function (r) { return r.pick && !r.have; }).length : 0;
+  modal('Find groups from Fitment', findBody(), [{ label: 'Close' }, { label: FIND.results ? 'Search again' : 'Search the web', cls: 'tl', keep: true, fn: function () { GO.findRun(); return false; } }].concat(n ? [{ label: 'Add ' + n + ' as candidate' + (n > 1 ? 's' : ''), cls: 'p', keep: true, fn: function () { GO.findAdd(); return false; } }] : []), true);
+}
+GO.findOpen = function (key) { FIND = { key: key || '', busy: false, results: null, err: '' }; findPaint(); if (!S.fit.loaded && !S.fit.loading) loadFitment().then(function () { if ($('fd-key')) findPaint(); }); };
+GO.findKey = function (k) { FIND.key = k; FIND.results = null; FIND.err = ''; findPaint(); };
+GO.findPick = function (i, on) { FIND.results[i].pick = !!on; var x = val('fd-extra'); findPaint(); if ($('fd-extra')) $('fd-extra').value = x; };
+GO.findRun = async function () {
+  if (FIND.busy) return; if (!FIND.key) { toast('Choose a platform first', 'bad'); return; }
+  var extra = val('fd-extra'), key = FIND.key, models = platModels(key);
+  FIND.busy = true; FIND.err = ''; FIND.results = null; findPaint();
+  try {
+    var prompt = 'Use web search to find real, currently existing Facebook GROUPS (facebook.com/groups/...), not Pages, for owners and enthusiasts of this car platform: ' + key + '.'
+      + (models.length ? ' Models on this platform: ' + models.join('; ') + '.' : '') + (extra ? ' Extra focus: ' + extra + '.' : '')
+      + ' Run several different searches (owners group, enthusiasts, parts for sale / classifieds, regional). '
+      + 'STRICT RULES: only list a group if its facebook.com/groups/ link appeared in your search results. Never invent, guess or build a link. Never estimate a member count - give a number only if a search result stated it, otherwise null. If you find nothing, return [].\n'
+      + 'Answer ONLY with a JSON array, no other text: [{"name":"exact group name","url":"https://www.facebook.com/groups/...","members":number or null,"privacy":"public|private|unknown","why":"under 12 words: who it is for"}]. At most 12 groups.';
+    var res = await aiWeb(prompt, 6), list = aiJson(res.text); if (!Array.isArray(list)) list = [];
+    var seen = {}; res.urls.forEach(function (u) { if (isFbGroupUrl(u.url)) seen[normUrl(cleanUrl(u.url)).split('/').slice(0, 3).join('/')] = u.title || ''; });
+    var have = {}; S.groups.forEach(function (g) { if (g.url_key) have[g.url_key.split('/').slice(0, 3).join('/')] = 1; });
+    var out = [], done = {};
+    list.forEach(function (x) {
+      if (!x || !isFbGroupUrl(x.url)) return; var u = cleanUrl(x.url), k = normUrl(u).split('/').slice(0, 3).join('/'); if (done[k]) return; done[k] = 1;
+      out.push({ name: String(x.name || 'Facebook group').slice(0, 140), url: 'https://www.' + k, key: k, members: parseMembers(x.members), privacy: /^(public|private)$/.test(x.privacy) ? x.privacy : '', why: String(x.why || '').slice(0, 140), seen: k in seen, have: !!have[k] });
+    });
+    Object.keys(seen).forEach(function (k) { if (done[k]) return; done[k] = 1; out.push({ name: String(seen[k] || 'Facebook group').replace(/\s*[|\-]\s*Facebook\s*$/i, '').slice(0, 140) || 'Facebook group', url: 'https://www.' + k, key: k, members: null, privacy: '', why: 'Came up in the search results', seen: true, have: !!have[k] }); });
+    out.forEach(function (r) { r.pick = r.seen && !r.have; });
+    out.sort(function (a, b) { return ((b.seen ? 1 : 0) - (a.seen ? 1 : 0)) || ((b.members || 0) - (a.members || 0)); });
+    FIND.results = out;
+  } catch (e) { FIND.err = 'The search did not finish: ' + (e.message || e); }
+  FIND.busy = false; if ($('modal').classList.contains('on')) { findPaint(); if ($('fd-extra')) $('fd-extra').value = extra; }
+};
+GO.findAdd = async function () {
+  var rows = FIND.results.filter(function (r) { return r.pick && !r.have; }).map(function (r) { return { name: r.name, url: r.url, url_key: r.key, members: r.members, privacy: r.privacy, platforms: [FIND.key], state: 'candidate', source: 'ai', notes: (r.why ? r.why + '. ' : '') + (r.seen ? 'Link seen in web search results.' : 'Link NOT confirmed by the search - open it before trusting it.'), created_by: S.me || null }; });
+  if (!rows.length) return;
+  try { var got = await ins('go_groups', rows); got.forEach(function (g) { S.groups.push(g); }); reindex(); logIt('group_add', got.length + ' candidate(s) found for ' + FIND.key); closeModal(); S.gf = { q: '', platform: FIND.key, state: 'candidate', rule: '', sort: 'name', dir: 1 }; S.view = 'groups'; render(); toast(got.length + ' candidate' + (got.length > 1 ? 's' : '') + ' added. Verify them next.', 'ok', 4500); } catch (e) { fail(e, 'Could not add the groups'); }
+};
+
+/* ---------- import from FB Group Finder (read only) ---------- */
+var IMP = null;
+function tplPlatforms(t, lib) {
+  var out = { plats: [], makes: [] }, kind = t.kind || 'car', V = S.fit.vehicles, lc = function (s) { return String(s || '').toLowerCase().trim(); };
+  function nm(s) { return lc(s).replace(/[^a-z0-9]/g, ''); }
+  if (kind === 'car' && t.chassisId) { var ch = (lib || []).filter(function (x) { return x.id === t.chassisId; })[0]; if (ch) return tplPlatforms(ch, lib); }
+  if (kind === 'chassis') { var hit = V.filter(function (v) { return lc(v.make) === lc(t.make) && (lc(v.chassis) === lc(t.model) || lc(v.platform) === lc(t.model)); }); out.plats = uniq(hit.map(covKey)); if (!out.plats.length && t.make && t.model) out.plats = [(t.make + ' ' + t.model).trim()]; }
+  else if (kind === 'car') { var y = parseInt(t.year, 10), a = nm(t.model); var hit2 = V.filter(function (v) { var b = nm(v.model); return lc(v.make) === lc(t.make) && a && b && (a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0) && (!y || ((v.year_from || 0) <= y && y <= (v.year_to || 9999))); }); out.plats = uniq(hit2.map(covKey)); if (!out.plats.length && t.make) out.makes = [t.make]; }
+  else if (t.make) out.makes = [t.make];
+  return out;
+}
+GO.importFinder = async function () {
+  modal('Import from FB Group Finder', '<div class="empty"><span class="spin"></span> Reading the Group Finder library&hellip;</div>', [{ label: 'Close' }]);
+  try {
+    if (!S.fit.loaded) await loadFitment();
+    var lib = await wsGet('tgk_fbg_library'); if (!Array.isArray(lib)) lib = [];
+    var m = {}, skipped = 0, have = by(S.groups.filter(function (g) { return g.url_key; }), 'url_key');
+    lib.forEach(function (t) { var pm = tplPlatforms(t, lib); (t.groups || []).forEach(function (g) {
+      if (!isFbGroupUrl(g.url)) { skipped++; return; } var k = normUrl(cleanUrl(g.url)).split('/').slice(0, 3).join('/');
+      var o = m[k] = m[k] || { key: k, name: g.name || 'Facebook group', url: 'https://www.' + k, members: parseMembers(g.members), desc: g.desc || '', dead: false, verified: false, rules: '', status: '', fid: g.id || null, plats: [], makes: [] };
+      o.plats = uniq(o.plats.concat(pm.plats)); o.makes = uniq(o.makes.concat(pm.makes)); if (g.dead) o.dead = true; if (g.verified) o.verified = true; if (g.rules) o.rules = g.rules; if (g.status) o.status = g.status; if (!o.members) o.members = parseMembers(g.members);
+    }); });
+    var rows = Object.keys(m).map(function (k) { return m[k]; }), fresh = rows.filter(function (r) { return !have[r.key]; }), old = rows.filter(function (r) { return have[r.key]; });
+    var topup = old.filter(function (r) { var g = have[r.key]; return r.plats.some(function (p) { return (g.platforms || []).indexOf(p) < 0; }); });
+    var joined = rows.filter(function (r) { return r.status === 'joined' || r.status === 'requested' || r.status === 'banned'; }).length;
+    IMP = { fresh: fresh, topup: topup, rows: rows, have: have };
+    if (!rows.length) { modal('Import from FB Group Finder', '<div class="empty"><b>Nothing to import</b>The Group Finder library is empty, or none of its saved groups have a facebook.com/groups link' + (skipped ? ' (' + skipped + ' skipped)' : '') + '.</div>', [{ label: 'Close' }]); return; }
+    modal('Import from FB Group Finder',
+      '<p style="margin-top:0">Found <b>' + rows.length + ' groups</b> in your Group Finder library.</p>'
+      + '<div class="row" style="padding:8px 0">' + pill('b', fresh.length) + '<div class="t"><b>New to Group Ops</b><span>Added with their platform links, promo rules and notes. Ones the Finder has as verified stay verified; the rest come in as candidates.</span></div></div>'
+      + '<div class="row" style="padding:8px 0">' + pill('x', old.length) + '<div class="t"><b>Already here</b><span>' + topup.length + ' get extra platform links added. Nothing you set in Group Ops is overwritten.</span></div></div>'
+      + (skipped ? '<div class="row" style="padding:8px 0">' + pill('y', skipped) + '<div class="t"><b>Skipped</b><span>Saved entries that are a search link or have no group link.</span></div></div>' : '')
+      + (joined && S.emps.length ? '<div class="fld" style="margin-top:12px"><label class="lb" for="imp-emp">The Finder marks ' + joined + ' of these as joined / requested / banned. Whose Facebook profile was that?</label><select class="in" id="imp-emp">' + opt('', 'Do not import membership', '') + S.emps.map(function (e) { return opt(e.email, empName(e.email), ''); }).join('') + '</select><div class="hint">The Finder keeps one status per group, not per person. Pick the person it applies to, or skip and set memberships on the Team tab.</div></div>' : '')
+      + '<p class="hint">The Group Finder library itself is not changed.</p>',
+      [{ label: 'Cancel' }, { label: 'Import', cls: 'p', keep: true, fn: function (b) { b.disabled = true; b.textContent = 'Importing...'; GO.importFinderRun(val('imp-emp')); return false; } }]);
+  } catch (e) { modal('Import from FB Group Finder', '<div class="warn block">Could not read the Group Finder library: ' + esc(e.message || e) + '</div>', [{ label: 'Close' }]); }
+};
+GO.importFinderRun = async function (email) {
+  try {
+    var I = IMP, add = I.fresh.map(function (r) { return { name: String(r.name).slice(0, 200), url: r.url, url_key: r.key, members: r.members, platforms: r.plats, makes: r.makes, state: r.dead ? 'dead' : r.verified ? 'verified' : 'candidate', source: 'finder', vendors_allowed: (r.rules === 'allowed' || r.rules === 'approval') ? 'yes' : r.rules === 'banned' ? 'no' : 'unknown', approval_required: r.rules === 'approval' ? 'yes' : 'unknown', notes: r.desc || '', finder_id: r.fid, created_by: S.me || null, verified_at: r.verified ? new Date().toISOString() : null, verified_by: r.verified ? 'FB Group Finder' : null }; });
+    for (var i = 0; i < add.length; i += 50) { var got = await ins('go_groups', add.slice(i, i + 50)); got.forEach(function (g) { S.groups.push(g); }); }
+    for (var j = 0; j < I.topup.length; j++) { var r = I.topup[j], g = I.have[r.key], row = await upd('go_groups', 'id', g.id, { platforms: uniq((g.platforms || []).concat(r.plats)) }); if (row) replaceIn(S.groups, row); }
+    reindex(); var nm = 0;
+    if (email) {
+      var byKey = by(S.groups.filter(function (g) { return g.url_key; }), 'url_key'), map = { joined: 'member', requested: 'requested', banned: 'banned' }, ms = [];
+      I.rows.forEach(function (r) { var g = byKey[r.key]; if (g && map[r.status] && !S.ix.M[g.id + '|' + email]) ms.push({ group_id: g.id, email: email, status: map[r.status], updated_by: S.me || null }); });
+      for (var k = 0; k < ms.length; k += 100) { var gm = await req('go_memberships?on_conflict=group_id,email', { method: 'POST', body: ms.slice(k, k + 100), headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } }); (gm || []).forEach(function (x) { S.mems.push(x); nm++; }); }
+      reindex();
+    }
+    logIt('import', 'FB Group Finder: ' + add.length + ' new, ' + I.topup.length + ' topped up' + (nm ? ', ' + nm + ' memberships for ' + empName(email) : ''));
+    closeModal(); render(); toast('Imported ' + add.length + ' group' + (add.length === 1 ? '' : 's') + (nm ? ' and ' + nm + ' memberships' : ''), 'ok', 4500);
+  } catch (e) { closeModal(); fail(e, 'Import stopped'); GO.refresh(); }
+};
+
+/* ---------- CSV in / out ---------- */
+var CSV_COLS = ['name', 'url', 'platforms', 'makes', 'members', 'state', 'vendors_allowed', 'approval_required', 'link_policy', 'promo_days', 'min_days_between', 'max_per_week', 'priority', 'notes'];
+GO.exportCsv = function () {
+  var emps = S.emps, head = CSV_COLS.concat(['last_posted']).concat(emps.map(function (e) { return 'member:' + e.email; }));
+  var lines = [head.map(csvCell).join(',')].concat(filteredGroups().map(function (g) {
+    return CSV_COLS.map(function (c) { var v = g[c]; if (c === 'platforms' || c === 'makes') v = (v || []).join('; '); if (c === 'promo_days') v = (v || []).map(function (d) { return DAYS[d]; }).join('; '); return csvCell(v); })
+      .concat([csvCell(lastPosted(g.id) ? dayKey(lastPosted(g.id)) : '')]).concat(emps.map(function (e) { return csvCell(mem(g.id, e.email)); })).join(',');
+  }));
+  download('tgk-group-ops-groups-' + dayKey(new Date()) + '.csv', lines.join('\n')); toast('Exported ' + (lines.length - 1) + ' groups', 'ok');
+};
+GO.importCsvOpen = function () {
+  modal('Import groups from a spreadsheet', '<p style="margin-top:0">Paste CSV text or choose a .csv file. The first row must be column names. Only <span class="mono">name</span> and <span class="mono">url</span> are required.</p><p class="hint">Columns: ' + CSV_COLS.join(', ') + '. Separate several platforms with a semicolon. Days as Sun; Mon; ... Groups whose link is already in the library are skipped.</p>'
+    + '<input type="file" accept=".csv,text/csv" aria-label="CSV file" onchange="GO.csvFile(this)" style="margin-bottom:8px"/><textarea class="in mono" id="csv-text" aria-label="CSV text" style="min-height:160px;font-size:11.5px" placeholder="name,url,platforms,vendors_allowed&#10;B8 S4 Owners,https://www.facebook.com/groups/123,Audi B8; Audi B8.5,yes"></textarea>',
+    [{ label: 'Cancel' }, { label: 'Import', cls: 'p', keep: true, fn: function () { GO.csvRun(); return false; } }], true);
+};
+GO.csvFile = function (inp) { var f = inp.files && inp.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { $('csv-text').value = String(r.result || ''); }; r.readAsText(f); };
+GO.csvRun = async function () {
+  var rows = parseCsv($('csv-text').value); if (rows.length < 2) { toast('Need a header row and at least one group', 'bad'); return; }
+  var head = rows[0].map(function (h) { return String(h).trim().toLowerCase().replace(/\s+/g, '_'); }), ni = head.indexOf('name'), ui = head.indexOf('url');
+  if (ni < 0 || ui < 0) { toast('The first row needs "name" and "url" columns', 'bad'); return; }
+  var have = {}; S.groups.forEach(function (g) { if (g.url_key) have[g.url_key] = 1; });
+  var add = [], skip = 0, bad = 0, tri = ['yes', 'no', 'unknown'];
+  rows.slice(1).forEach(function (r) {
+    var o = {}; head.forEach(function (h, i) { o[h] = String(r[i] == null ? '' : r[i]).trim(); });
+    if (!o.name || !isFbGroupUrl(o.url)) { bad++; return; } var key = normUrl(o.url); if (have[key]) { skip++; return; } have[key] = 1;
+    var list = function (s) { return uniq(String(s || '').split(/[;|]/).map(function (x) { return x.trim(); })); };
+    add.push({ name: o.name.slice(0, 200), url: cleanUrl(o.url), url_key: key, platforms: list(o.platforms), makes: list(o.makes), members: parseMembers(o.members), state: /^(verified|dead)$/.test(o.state) ? o.state : 'candidate', source: 'csv',
+      vendors_allowed: tri.indexOf(o.vendors_allowed) >= 0 ? o.vendors_allowed : 'unknown', approval_required: tri.indexOf(o.approval_required) >= 0 ? o.approval_required : 'unknown', link_policy: /^(post|comment|none)$/.test(o.link_policy) ? o.link_policy : 'unknown',
+      promo_days: uniq(list(o.promo_days).map(function (d) { return DAYS.map(function (x) { return x.toLowerCase(); }).indexOf(d.slice(0, 3).toLowerCase()); }).filter(function (d) { return d >= 0; })),
+      min_days_between: Math.max(0, parseInt(o.min_days_between, 10) || 0), max_per_week: Math.max(0, parseInt(o.max_per_week, 10) || 0), priority: /^[123]$/.test(o.priority) ? +o.priority : 2, notes: o.notes || '', created_by: S.me || null });
+  });
+  if (!add.length) { toast('Nothing new to import (' + skip + ' already here, ' + bad + ' without a name or group link)', 'bad'); return; }
+  try { for (var i = 0; i < add.length; i += 50) { var got = await ins('go_groups', add.slice(i, i + 50)); got.forEach(function (g) { S.groups.push(g); }); } reindex(); logIt('import', 'CSV: ' + add.length + ' groups'); closeModal(); render(); toast('Imported ' + add.length + ' (' + skip + ' already here, ' + bad + ' skipped)', 'ok', 5000); } catch (e) { fail(e, 'Import stopped'); GO.refresh(); }
+};
+
+/* ---------- post planner ---------- */
+var _ptTimer = null;
+GO.dset = function (k, v, quiet) { S.draft[k] = v; if (!quiet) render(); else if (k === 'caption' || k === 'comment_text' || k === 'link_url') { clearTimeout(_ptTimer); _ptTimer = setTimeout(function () { var a = document.activeElement, id = a && a.id; if (id === 'pl-reason') return; paintTargets(); }, 600); } };
+GO.newPost = function () { S.draft = newDraft(); render(); $('main').scrollTop = 0; };
+GO.pickProduct = function (v) {
+  var D = S.draft, F = S.fit; v = String(v || '').trim();
+  if (!v) { D.product_handle = ''; D.product_title = ''; D.sku = ''; render(); return; }
+  var lv = v.toLowerCase(), p = F.products.filter(function (x) { return ((x.title || x.handle) + (x.sku ? ' [' + x.sku + ']' : '')).toLowerCase() === lv; })[0]
+    || F.products.filter(function (x) { return String(x.sku || '').toLowerCase() === lv || String(x.handle || '').toLowerCase() === lv; })[0]
+    || F.products.filter(function (x) { return String(x.title || '').toLowerCase().indexOf(lv) >= 0; })[0];
+  if (!p) { toast('No product matches "' + v + '"', 'bad'); render(); return; }
+  var oldAuto = D.product_handle ? SITE + '/products/' + D.product_handle : '';
+  D.product_handle = p.handle; D.product_title = p.title || p.handle; D.sku = p.sku || '';
+  if (!D.link_url || D.link_url === oldAuto) D.link_url = SITE + '/products/' + p.handle;
+  if (p.image_url && !D.image_url) D.image_url = p.image_url;
+  var keys = Object.keys(F.prodKeys[p.handle] || {}).sort(); D.platforms = keys;
+  var kl = (KINDS.filter(function (k) { return k.k === D.kind; })[0] || {}).l || '';
+  if (!D.title) D.title = D.product_title + ' - ' + kl; if (!D.utm_campaign) D.utm_campaign = slug(D.product_title).slice(0, 28) + '-' + D.kind;
+  render(); toast(keys.length ? 'Fits ' + keys.length + ' platform' + (keys.length > 1 ? 's' : '') + ': ' + keys.slice(0, 4).join(', ') + (keys.length > 4 ? '...' : '') : 'Fitment has no vehicles for this product yet - pick platforms by hand', keys.length ? 'ok' : 'bad', 4000);
+};
+GO.dPlat = function (k, add) { var D = S.draft; k = String(k || '').trim(); if (!k) return; if (add) { if (D.platforms.indexOf(k) < 0) D.platforms.push(k); } else D.platforms = D.platforms.filter(function (x) { return x !== k; }); render(); };
+function bestEmp(g, when, extra) {                         /* member first, under the daily cap, then whoever has posted least that day and least recently here */
+  var best = '', bs = null;
+  activeEmps().forEach(function (e) {
+    var st = mem(g.id, e.email); if (st === 'banned' || st === 'removed') return;
+    var n = countDay(e.email, when, extra), over = e.daily_cap > 0 && n >= e.daily_cap, last = 0;
+    groupTargets(g.id).forEach(function (t) { if (t.email === e.email && t.posted_at) last = Math.max(last, new Date(t.posted_at).getTime()); });
+    var sc = [st === 'member' ? 0 : st === 'restricted' ? 2 : 3, over ? 1 : 0, n, last];
+    if (!bs || sc[0] < bs[0] || (sc[0] === bs[0] && (sc[1] < bs[1] || (sc[1] === bs[1] && (sc[2] < bs[2] || (sc[2] === bs[2] && sc[3] < bs[3])))))) { bs = sc; best = e.email; }
+  });
+  return (bs && bs[0] === 0) ? best : '';                  /* only auto-pick people who are actually members */
+}
+function nextAllowedDay(g, d) { if (!g.promo_days || !g.promo_days.length) return d; var x = new Date(d); for (var i = 0; i < 7; i++) { if (g.promo_days.indexOf(x.getDay()) >= 0) return x; x.setDate(x.getDate() + 1); } return d; }
+function isReady(g) { return g.state === 'verified' && g.vendors_allowed !== 'no' && groupMems(g.id).some(function (m) { return m.status === 'member' && S.ix.E[m.email] && S.ix.E[m.email].active; }); }
+function assignAll(rows) {
+  var D = S.draft, t = new Date(D.start || Date.now()), gap = (S.set.emp_gap_min || 0) * 60000, step = Math.max(0, +D.stagger || 0) * 60000, lastBy = {}, done = [];
+  if (isNaN(t)) t = new Date();
+  rows.forEach(function (r) {
+    var g = r.g, T = D.targets[g.id]; if (!T || !T.on) return;
+    var when = nextAllowedDay(g, t), em = bestEmp(g, when, done);
+    if (em && lastBy[em] && when.getTime() - lastBy[em] < gap) when = new Date(lastBy[em] + gap);
+    T.email = em; T.when = toLocalInput(when); if (em) lastBy[em] = when.getTime(); done.push({ email: em, when: T.when });
+    t = new Date(t.getTime() + step);
+  });
+}
+GO.autoAssign = function () {
+  var D = S.draft, rows = draftGroups().filter(function (r) { return !D.locked[r.g.id]; });
+  if (!rows.some(function (r) { return D.targets[r.g.id] && D.targets[r.g.id].on; })) rows.forEach(function (r) { if (isReady(r.g) && r.match !== 'all') D.targets[r.g.id] = { on: true, email: '', when: '' }; });
+  var n = rows.filter(function (r) { return D.targets[r.g.id] && D.targets[r.g.id].on; }).length;
+  if (!n) { toast('No ready groups to pick. A group is ready when it is verified, allows vendors (or unknown) and has a member from the team.', 'bad', 6000); return; }
+  assignAll(rows); paintTargets();
+  var un = rows.filter(function (r) { var T = D.targets[r.g.id]; return T && T.on && !T.email; }).length;
+  toast('Planned ' + n + ' post' + (n > 1 ? 's' : '') + (un ? ' - ' + un + ' have nobody who is a member yet' : ''), un ? '' : 'ok', 4000);
+};
+GO.dAll = function (on) { var D = S.draft; if (!on) { D.targets = {}; paintTargets(); return; } draftGroups().forEach(function (r) { if (!D.locked[r.g.id] && isReady(r.g) && r.match !== 'all') D.targets[r.g.id] = D.targets[r.g.id] && D.targets[r.g.id].on ? D.targets[r.g.id] : { on: true, email: '', when: '' }; }); GO.autoAssign(); };
+GO.dTarget = function (gid, f, v) {
+  var D = S.draft, g = S.ix.G[gid], T = D.targets[gid] = D.targets[gid] || { on: false, email: '', when: '' };
+  T[f] = v;
+  if (f === 'on' && v) {
+    if (!T.when) { var last = 0; Object.keys(D.targets).forEach(function (k) { var x = D.targets[k]; if (k !== gid && x.on && x.when) last = Math.max(last, new Date(x.when).getTime()); }); var w = last ? new Date(last + Math.max(0, +D.stagger || 0) * 60000) : new Date(D.start || Date.now()); T.when = toLocalInput(nextAllowedDay(g, w)); }
+    if (!T.email) T.email = bestEmp(g, new Date(T.when), draftExtra(gid));
+  }
+  paintTargets();
+};
+function draftFinal() {                                    /* the exact rows that would be saved */
+  var D = S.draft, post = draftPostLike(), words = [D.caption].concat(D.variants || []).filter(function (x) { return String(x || '').trim(); }), out = [], i = 0;
+  draftGroups().forEach(function (r) {
+    var g = r.g, T = D.targets[g.id]; if (!T || !T.on || D.locked[g.id]) return;
+    var plat = (g.platforms || []).filter(function (k) { return D.platforms.indexOf(k) >= 0; })[0] || (g.platforms || [])[0] || D.platforms[0] || (g.makes || [])[0] || '';
+    var link = D.link_url ? buildLink(D.link_url, D, g, T.email) : '', tok = { group: g.name, platform: plat, product: D.product_title || '', link: link };
+    var com = String(D.comment_text || '').trim(); if (com && !link) com = com.replace(/\{link\}/gi, '').trim(); if (com && !link && !/[a-z0-9]{3}/i.test(com.replace(/link for anyone asking:?/i, ''))) com = '';
+    var w = ruleCheck(g, T.email, T.when ? new Date(T.when) : null, post, draftExtra(g.id));
+    out.push({ g: g, T: T, warns: w, row: { group_id: g.id, email: T.email || null, scheduled_at: T.when ? new Date(T.when).toISOString() : null, status: 'scheduled', caption: fillTokens(words.length ? words[i % words.length] : '', tok), link_final: link, comment_final: fillTokens(com, tok),
+      rule_warnings: w.filter(function (x) { return !x.block; }), override_reason: w.some(function (x) { return !x.block; }) ? (D.reason || '') : '', override_by: w.some(function (x) { return !x.block; }) ? (S.me || null) : null, updated_by: S.me || null } });
+    i++;
+  });
+  return out;
+}
+GO.previewDraft = function () {
+  var f = draftFinal(); if (!f.length) { toast('Select at least one group to preview', 'bad'); return; }
+  modal('Preview - what each employee will paste', f.slice(0, 30).map(function (x) {
+    return '<div class="cd" style="margin-bottom:10px"><div class="ch">' + esc(x.g.name) + ' <span class="n">' + esc(empName(x.T.email)) + ' - ' + fmtDT(x.T.when) + '</span></div><div class="pd"><span class="lb">Post</span><div style="white-space:pre-wrap">' + (esc(x.row.caption) || '<span class="mu">(empty)</span>') + '</div>'
+      + (x.row.comment_final ? '<span class="lb" style="margin-top:10px">Comment after it is live</span><div style="white-space:pre-wrap;word-break:break-all">' + esc(x.row.comment_final) + '</div>' : '') + x.warns.map(function (w) { return '<div class="warn' + (w.block ? ' block' : '') + '">' + esc(w.msg) + '</div>'; }).join('') + '</div></div>';
+  }).join('') + (f.length > 30 ? '<p class="hint">Showing the first 30 of ' + f.length + '.</p>' : ''), [{ label: 'Close' }], true);
+};
+GO.savePost = async function (status) {
+  var D = S.draft, f = draftFinal();
+  if (status === 'scheduled') {
+    if (!String(D.caption).trim()) { toast('Write the post text first', 'bad'); $('pl-cap').focus(); return; }
+    if (!f.length) { toast('Select at least one group', 'bad'); return; }
+    var blocks = f.filter(function (x) { return x.warns.some(function (w) { return w.block; }) || !x.T.when; });
+    if (blocks.length) { toast(blocks.length + ' selected group' + (blocks.length > 1 ? 's' : '') + ' cannot work (red items: no employee, no time, banned or dead). Fix or untick them.', 'bad', 6000); return; }
+    if (f.some(function (x) { return x.row.rule_warnings.length; }) && !String(D.reason).trim()) { toast('There are rule warnings. Type a short reason to go ahead - it is saved in the log.', 'bad', 6000); if ($('pl-reason')) $('pl-reason').focus(); return; }
+  }
+  var title = D.title || D.product_title || String(D.caption).slice(0, 50) || 'Untitled post';
+  var post = { title: title, kind: D.kind, product_handle: D.product_handle || null, product_title: D.product_title || null, sku: D.sku || null, platforms: D.platforms, caption: D.caption, variants: D.variants || [], image_url: D.image_url || '', link_url: D.link_url || '', utm_campaign: D.utm_campaign || '', comment_text: D.comment_text || '', status: status,
+    draft: { targets: D.targets, start: D.start, stagger: D.stagger, wide: D.wide, showAll: D.showAll, reason: D.reason } };
+  try {
+    var row; if (D.id) row = await upd('go_posts', 'id', D.id, post); else { post.created_by = S.me || null; row = await ins('go_posts', post); }
+    if (!row) throw new Error('The post did not save');
+    var existing = S.targets.filter(function (t) { return t.post_id === row.id && t.status === 'scheduled'; }), keep = {};
+    if (status === 'scheduled') {
+      var byG = by(existing, 'group_id'), add = [];
+      for (var i = 0; i < f.length; i++) { var r = Object.assign({ post_id: row.id }, f[i].row), ex = byG[r.group_id]; if (ex) { keep[ex.id] = 1; await upd('go_targets', 'id', ex.id, r); } else add.push(r); }
+      if (add.length) await ins('go_targets', add);
+    }
+    for (var j = 0; j < existing.length; j++) if (!keep[existing[j].id]) await del('go_targets', 'id', existing[j].id);
+    if (status === 'scheduled') {
+      var ov = f.filter(function (x) { return x.row.rule_warnings.length; });
+      logIt('post_schedule', '"' + title + '" in ' + f.length + ' group(s)', { p: row.id });
+      if (ov.length) logIt('override', '"' + title + '": ' + ov.length + ' group(s) scheduled despite warnings (' + uniq([].concat.apply([], ov.map(function (x) { return x.row.rule_warnings.map(function (w) { return w.code; }); }))).join(', ') + '). Reason: ' + D.reason, { p: row.id });
+    } else logIt('post_draft', '"' + title + '"', { p: row.id });
+    await loadCore();
+    if (status === 'scheduled') { S.draft = newDraft(); S.tf = { who: 'all', q: '', post: row.id }; S.view = 'tracker'; render(); toast(f.length + ' post' + (f.length > 1 ? 's' : '') + ' scheduled', 'ok', 3500); }
+    else { S.draft.id = row.id; S.draft.status = 'draft'; render(); toast('Draft saved', 'ok'); }
+  } catch (e) { if (/draft/.test(String(e.message)) && /column/.test(String(e.message))) toast('The database is missing a column added in this version. Open Settings > View setup SQL and run it again.', 'bad', 9000); else fail(e); }
+};
+GO.openPost = function (id) {
+  var p = S.ix.P[id]; if (!p) return; var D = newDraft(), dr = p.draft || {};
+  ['title', 'kind', 'caption', 'image_url', 'link_url', 'utm_campaign', 'comment_text'].forEach(function (k) { D[k] = p[k] || ''; });
+  D.id = p.id; D.status = p.status; D.product_handle = p.product_handle || ''; D.product_title = p.product_title || ''; D.sku = p.sku || ''; D.platforms = (p.platforms || []).slice(); D.variants = Array.isArray(p.variants) ? p.variants.slice() : [];
+  if (dr.start) D.start = dr.start; if (dr.stagger != null) D.stagger = dr.stagger; D.wide = dr.wide !== false; D.showAll = !!dr.showAll; D.reason = dr.reason || '';
+  var ts = S.targets.filter(function (t) { return t.post_id === id; });
+  if (p.status === 'draft' || !ts.length) { var src = dr.targets || {}; Object.keys(src).forEach(function (g) { if (S.ix.G[g]) D.targets[g] = Object.assign({}, src[g]); }); }
+  ts.forEach(function (t) { if (t.status === 'scheduled') D.targets[t.group_id] = { on: true, email: t.email || '', when: toLocalInput(t.scheduled_at) }; else D.locked[t.group_id] = t; });
+  S.draft = D; S.view = 'planner'; render(); $('main').scrollTop = 0;
+};
+GO.dupPost = function (id) { GO.openPost(id); var D = S.draft; D.id = null; D.status = 'draft'; D.title = (D.title || 'Post') + ' (copy)'; D.targets = {}; D.locked = {}; D.reason = ''; var n = newDraft(); D.start = n.start; render(); toast('Copied. Pick the groups and schedule it.', 'ok'); };
+GO.delPost = function (id) {
+  var p = S.ix.P[id]; if (!p) return; var ts = S.targets.filter(function (t) { return t.post_id === id; }), hist = ts.filter(function (t) { return t.status !== 'scheduled' && t.status !== 'skipped'; }).length, open = ts.filter(function (t) { return t.status === 'scheduled'; }).length;
+  modal('Delete "' + (p.title || 'post') + '"?', hist ? '<p style="margin-top:0">This post has already gone out in <b>' + hist + ' group' + (hist > 1 ? 's' : '') + '</b>. Deleting removes that history from the Tracker and from each group\'s "last post" date.</p><p>If you only want to stop the ' + open + ' that have not gone out yet, cancel the rest instead.</p>' : '<p style="margin-top:0">This removes the post' + (open ? ' and its ' + open + ' scheduled slot' + (open > 1 ? 's' : '') : '') + '.</p>',
+    [{ label: 'Keep it' }].concat(hist && open ? [{ label: 'Cancel the remaining ' + open, cls: 'tl', fn: async function () { try { await req('go_targets?post_id=eq.' + id + '&status=eq.scheduled', { method: 'PATCH', body: { status: 'skipped', updated_by: S.me || null } }); await upd('go_posts', 'id', id, { status: 'cancelled' }); logIt('post_cancel', '"' + p.title + '": ' + open + ' cancelled', { p: id }); await loadCore(); render(); toast('Remaining posts cancelled', 'ok'); } catch (e) { fail(e); } } }] : []).concat([{ label: 'Delete post', cls: 'dg', fn: async function () { try { await del('go_posts', 'id', id); logIt('post_delete', '"' + p.title + '"'); if (S.draft && S.draft.id === id) S.draft = newDraft(); await loadCore(); render(); toast('Post deleted', 'ok'); } catch (e) { fail(e); } } }]));
+};
+GO.aiCaption = async function () {
+  var D = S.draft, kl = (KINDS.filter(function (k) { return k.k === D.kind; })[0] || {}).l;
+  if (!D.product_title && !D.title && !D.caption) { toast('Pick a product or type a title first so the AI knows what the post is about', 'bad'); return; }
+  toast('Writing...', '', 5000);
+  try {
+    var t = await aiText('Write one Facebook GROUP post for TGK Motorsport, a performance parts brand for Audi, VW and BMW. It is posted by an employee from their own profile into a car enthusiast group, so it must read like a real enthusiast talking to the group - friendly, specific, not an ad.\n'
+      + 'Type of post: ' + kl + '\nProduct: ' + (D.product_title || '(none - general update)') + (D.sku ? ' (SKU ' + D.sku + ')' : '') + '\nFits: ' + (D.platforms.join(', ') || 'not specified') + '\nInternal title / angle: ' + (D.title || '') + (D.caption ? '\nNotes or rough draft from the user: ' + D.caption : '')
+      + '\nRules: 40-90 words. No hashtags. No emojis spam (max 1). Do NOT include any link or URL (the link goes in a comment later). Do not invent prices, specs, dates or claims that are not given above. End with a light invitation to ask questions. You may use the literal token {group} once if it reads naturally. Answer with the post text only.', 500);
+    t = String(t || '').trim().replace(/^["']|["']$/g, ''); if (!t) throw new Error('empty answer');
+    D.caption = t; render(); toast('Draft written - read it and make it yours', 'ok');
+  } catch (e) { toast('AI could not write it: ' + e.message, 'bad'); }
+};
+GO.aiVariants = async function () {
+  var D = S.draft; if (String(D.caption).trim().length < 20) { toast('Write the main post text first', 'bad'); return; }
+  var n = Math.min(6, Math.max(3, Object.keys(D.targets).filter(function (k) { return D.targets[k].on; }).length - 1));
+  toast('Writing ' + n + ' different wordings...', '', 6000);
+  try {
+    var out = aiJson(await aiText('Rewrite this Facebook group post ' + n + ' different ways. Each version must say the same facts but with clearly different opening lines, sentence order and wording, so they do not look copy-pasted across groups. Keep the same friendly enthusiast tone and similar length. Keep any {group}, {platform}, {product} tokens exactly as written. Do not add links, hashtags, prices or claims that are not in the original.\nAnswer ONLY with a JSON array of ' + n + ' strings.\n\nORIGINAL:\n' + D.caption, 2500));
+    if (!Array.isArray(out) || !out.length) throw new Error('The AI answer could not be read');
+    D.variants = out.map(function (x) { return String(x || '').trim(); }).filter(Boolean).slice(0, 8); render(); toast(D.variants.length + ' wordings added. They rotate across the groups.', 'ok', 4000);
+  } catch (e) { toast('AI could not write them: ' + e.message, 'bad'); }
+};
+GO.showVariants = function () {
+  var D = S.draft;
+  modal('Alternate wordings', '<p class="hint" style="margin-top:0">Group 1 gets the main text, group 2 gets wording 1, and so on, then it loops.</p>' + D.variants.map(function (v, i) { return '<div class="fld"><label class="lb" for="var-' + i + '">Wording ' + (i + 1) + '</label><textarea class="in" id="var-' + i + '" style="min-height:90px">' + esc(v) + '</textarea></div>'; }).join(''),
+    [{ label: 'Cancel' }, { label: 'Save wordings', cls: 'p', fn: function () { D.variants = D.variants.map(function (v, i) { return $('var-' + i).value.trim(); }).filter(Boolean); render(); } }], true);
+};
+GO.clearVariants = function () { S.draft.variants = []; render(); };
+GO.fromSocial = async function () {
+  modal('Reuse a Social Publisher post', '<div class="empty"><span class="spin"></span> Loading&hellip;</div>', [{ label: 'Close' }], true);
+  try {
+    var rows = await wsFetch('workspace?id=like.' + encodeURIComponent('tgk_social_post_*') + '&select=data,updated_at&order=updated_at.desc&limit=40');
+    var ps = (rows || []).map(function (r) { return r.data; }).filter(function (p) { return p && String(p.text || '').trim(); });
+    GO._soc = ps;
+    modal('Reuse a Social Publisher post', ps.length ? ps.map(function (p, i) { return '<div class="row" style="padding:10px 0;align-items:flex-start"><div class="t"><span>' + esc(p.status || '') + (p.when ? ' - ' + fmtDT(p.when) : '') + '</span><div style="white-space:pre-wrap;max-height:110px;overflow:auto">' + esc(p.text) + '</div></div><button class="bt tl sm" type="button" onclick="GO.useSocial(' + i + ')">Use this text</button></div>'; }).join('') : '<div class="empty">No posts found in Social Publisher.</div>', [{ label: 'Close' }], true);
+  } catch (e) { modal('Reuse a Social Publisher post', '<div class="warn block">Could not load: ' + esc(e.message) + '</div>', [{ label: 'Close' }]); }
+};
+GO.useSocial = function (i) { var p = GO._soc[i]; if (!p) return; var t = String(p.text || ''); S.draft.caption = t; closeModal(); render(); toast(/https?:\/\//i.test(t) ? 'Text copied in. It contains a link - most groups want links in a comment, so move it to the Link box.' : 'Text copied in. Reword it so it sounds like a person, not a page.', 'ok', 6000); };
+
+/* ---------- tracker ---------- */
+GO.tset = function (k, v) { S.tf[k] = v; render(); };
+GO.tq = function (v) { S.tf.q = v; clearTimeout(GO._tq); GO._tq = setTimeout(function () { var a = document.activeElement; render(); var el = document.querySelector('#view .bar input.q'); if (el && a && a.tagName === 'INPUT') { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }, 250); };
+async function patchTarget(id, patch, logKind, logDetail) {
+  patch.updated_by = S.me || null;
+  var row = await upd('go_targets', 'id', id, patch);
+  if (row) { replaceIn(S.targets, row); reindex(); if (logKind) logIt(logKind, logDetail || '', { t: id, g: row.group_id, p: row.post_id }); }
+  return row;
+}
+function tDesc(t) { return '"' + ((S.ix.P[t.post_id] || {}).title || 'post') + '" in "' + ((S.ix.G[t.group_id] || {}).name || '') + '" (' + empName(t.email) + ')'; }
+function tGet(id) { return S.targets.filter(function (t) { return t.id === id; })[0]; }
+GO.copyCaption = function (id) { var t = tGet(id); if (t) copyText(t.caption, 'Post text'); };
+GO.copyComment = function (id) { var t = tGet(id); if (t) copyText(t.comment_final, 'Comment'); };
+GO.markPosted = function (id) {
+  var t = tGet(id); if (!t) return; var g = S.ix.G[t.group_id] || {}, guess = g.approval_required === 'yes' ? 'pending' : g.approval_required === 'no' ? 'live' : '';
+  modal('Mark posted - ' + (g.name || ''), '<p style="margin-top:0">Posted by <b>' + esc(empName(t.email)) + '</b>.' + (t.email && S.me && t.email !== S.me ? ' <span class="pl y">You are marking this for someone else</span>' : '') + '</p>'
+    + '<div class="fld"><label class="lb" for="mp-url">Link to the post (optional, makes the comment step one click)</label><input class="in" id="mp-url" placeholder="https://www.facebook.com/groups/.../posts/..."/></div>'
+    + '<p><b>What did Facebook show after posting?</b>' + (guess ? ' <span class="mu">This group usually: ' + (guess === 'pending' ? 'holds posts for admin approval' : 'lets posts go live') + '.</span>' : '') + '</p>',
+    [{ label: 'Cancel' }, { label: 'Waiting for admin approval', cls: guess === 'pending' ? 'p' : 'tl', fn: function () { postedSave(id, 'posted_pending'); } }, { label: 'It is live now', cls: guess === 'pending' ? 'tl' : 'p', fn: function () { postedSave(id, 'live'); } }]);
+};
+async function postedSave(id, status) {
+  var t = tGet(id), now = new Date().toISOString(), url = val('mp-url'), g = S.ix.G[t.group_id];
+  try {
+    var p = { status: status, posted_at: now, post_url: url }; if (status === 'live') { p.approved_at = now; if (!needsComment(t)) p.status = 'live'; }
+    await patchTarget(id, p, 'posted', tDesc(t) + (status === 'live' ? ' - live' : ' - awaiting approval'));
+    if (t.email && S.ix.E[t.email]) setMem(t.group_id, t.email, 'member', true).catch(function () {});      /* they could post, so they are in */
+    if (g && g.approval_required === 'unknown') upd('go_groups', 'id', g.id, { approval_required: status === 'live' ? 'no' : 'yes' }).then(function (r) { if (r) { replaceIn(S.groups, r); reindex(); } }).catch(function () {});   /* learn the rule */
+    render(); toast(status === 'live' ? (needsComment(tGet(id)) ? 'Live. Now add the link comment.' : 'Marked live') : 'Marked as waiting for approval', 'ok', 3500);
+  } catch (e) { fail(e); }
+}
+GO.markApproved = async function (id) { var t = tGet(id); if (!t) return; try { await patchTarget(id, { status: 'live', approved_at: new Date().toISOString() }, 'approved', tDesc(t)); render(); toast(needsComment(tGet(id)) ? 'Live. The link comment is ready to copy.' : 'Marked live', 'ok', 3500); } catch (e) { fail(e); } };
+GO.markComment = async function (id) { var t = tGet(id); if (!t) return; try { await patchTarget(id, { status: 'comment_done', comment_at: new Date().toISOString() }, 'comment', tDesc(t)); render(); toast('Done', 'ok', 1500); } catch (e) { fail(e); } };
+GO.markProblem = function (id, kind) {
+  var t = tGet(id); if (!t) return; var g = S.ix.G[t.group_id] || {}, cur = t.email ? mem(t.group_id, t.email) : 'none';
+  modal((kind === 'declined' ? 'Post declined' : 'Post removed') + ' - ' + (g.name || ''),
+    '<div class="fld"><label class="lb" for="pb-note">What happened? (optional)</label><input class="in" id="pb-note" placeholder="e.g. admin said vendors need to pay for a sponsor spot"/></div>'
+    + (t.email ? '<div class="fld"><label class="lb" for="pb-mem">Is ' + esc(empName(t.email)) + ' still in the group?</label><select class="in" id="pb-mem">' + opt('', 'Yes, no change (' + memLabel(cur).l.toLowerCase() + ')', '') + opt('restricted', 'Restricted / muted', '') + opt('banned', 'Banned', '') + opt('removed', 'Removed from the group', '') + '</select></div>' : '')
+    + '<div class="fld"><label class="lb" for="pb-rule">Update the group rule?</label><select class="in" id="pb-rule">' + opt('', 'No change', '') + opt('no', 'Mark this group as "No vendors"', '') + '</select></div>',
+    [{ label: 'Cancel' }, { label: 'Save', cls: 'p', fn: async function () {
+      var note = val('pb-note'), ms = val('pb-mem'), rule = val('pb-rule');
+      try {
+        await patchTarget(id, { status: kind, note: note }, kind, tDesc(t) + (note ? ': ' + note : ''));
+        if (ms && t.email) await setMem(t.group_id, t.email, ms, true);
+        if (rule && g.id) { var r = await upd('go_groups', 'id', g.id, { vendors_allowed: rule }); if (r) { replaceIn(S.groups, r); reindex(); } }
+        render(); toast('Saved', 'ok');
+      } catch (e) { fail(e); }
+    } }]);
+};
+GO.targetMore = function (id) {
+  var t = tGet(id); if (!t) return; var g = S.ix.G[t.group_id] || {}, p = S.ix.P[t.post_id] || {}, s = stage(t), si = stageInfo(s), sched = t.status === 'scheduled';
+  var h = '<p style="margin-top:0">' + pill(si.c, si.l) + ' <b>' + esc(g.name || '') + '</b> - ' + esc(p.title || '') + '</p>'
+    + (t.rule_warnings && t.rule_warnings.length ? '<div class="warn">Scheduled despite: ' + esc(t.rule_warnings.map(function (w) { return w.msg; }).join(' | ')) + '<br>Reason: ' + esc(t.override_reason || '(none)') + ' - ' + esc(String(t.override_by || '').split('@')[0]) + '</div>' : '')
+    + '<div class="fr" style="margin-top:12px"><div class="fld"><label class="lb" for="tm-emp">Posted by</label><select class="in" id="tm-emp"' + (sched ? '' : ' disabled') + '>' + opt('', 'Unassigned', t.email || '') + S.emps.map(function (e) { return opt(e.email, empName(e.email) + ' (' + memLabel(mem(t.group_id, e.email)).l.toLowerCase() + ')', t.email || ''); }).join('') + '</select></div>'
+    + '<div class="fld"><label class="lb" for="tm-when">Scheduled for</label><input class="in" id="tm-when" type="datetime-local" value="' + esc(toLocalInput(t.scheduled_at)) + '"' + (sched ? '' : ' disabled') + '/></div></div>'
+    + '<div class="fld"><label class="lb" for="tm-cap">Post text for this group</label><textarea class="in" id="tm-cap"' + (sched ? '' : ' readonly') + '>' + esc(t.caption) + '</textarea></div>'
+    + '<div class="fld"><label class="lb" for="tm-com">Follow-up comment</label><textarea class="in" id="tm-com" style="min-height:54px"' + (s === 'done' ? ' readonly' : '') + '>' + esc(t.comment_final) + '</textarea></div>'
+    + '<div class="fld"><label class="lb" for="tm-url">Link to the post</label><input class="in" id="tm-url" value="' + esc(t.post_url || '') + '"/></div>'
+    + '<div class="fld"><label class="lb" for="tm-note">Note</label><input class="in" id="tm-note" value="' + esc(t.note || '') + '"/></div>'
+    + '<p class="hint">' + ['Scheduled ' + fmtDT(t.scheduled_at), t.posted_at ? 'posted ' + fmtDT(t.posted_at) : '', t.approved_at ? 'live ' + fmtDT(t.approved_at) : '', t.comment_at ? 'comment ' + fmtDT(t.comment_at) : ''].filter(Boolean).join(' - ') + '</p>';
+  var btns = [{ label: 'Close' }];
+  if (t.status !== 'scheduled') btns.push({ label: 'Undo - back to scheduled', fn: async function () { try { await patchTarget(id, { status: 'scheduled', posted_at: null, approved_at: null, comment_at: null }, 'undo', tDesc(t)); render(); } catch (e) { fail(e); } } });
+  if (sched) btns.push({ label: 'Skip this one', cls: 'dg', fn: async function () { try { await patchTarget(id, { status: 'skipped', note: val('tm-note') }, 'skipped', tDesc(t)); render(); toast('Skipped', 'ok'); } catch (e) { fail(e); } } });
+  btns.push({ label: 'Save changes', cls: 'p', fn: async function () {
+    var patch = { note: val('tm-note'), post_url: val('tm-url'), comment_final: $('tm-com').value.trim() };
+    if (sched) {
+      var em = val('tm-emp') || null, w = val('tm-when'); patch.caption = $('tm-cap').value; patch.email = em; if (w) patch.scheduled_at = new Date(w).toISOString();
+      if (em !== (t.email || null) && p.link_url) { var nl = buildLink(p.link_url, p, g, em); if (t.link_final && patch.comment_final.indexOf(t.link_final) >= 0) patch.comment_final = patch.comment_final.split(t.link_final).join(nl); patch.link_final = nl; }
+    }
+    try { await patchTarget(id, patch, sched && (patch.email !== (t.email || null) || patch.scheduled_at !== t.scheduled_at) ? 'reschedule' : '', tDesc(t) + ' -> ' + empName(patch.email) + ' ' + fmtDT(patch.scheduled_at)); render(); toast('Saved', 'ok'); } catch (e) { fail(e); }
+  } });
+  modal('Post details', h, btns, true);
+};
+
+/* ---------- settings ---------- */
+function empForm(e, isNew) {
+  var known = {}; S.emps.forEach(function (x) { known[x.email] = 1; });
+  return (isNew ? '<div class="fld"><label class="lb" for="em-email">Work email (the one they sign in to the Command Center with)</label><input class="in" id="em-email" list="em-team" placeholder="name@tgkmotorsport.com"/><datalist id="em-team">' + S.team.filter(function (t) { return t.email && !known[String(t.email).toLowerCase()]; }).map(function (t) { return '<option value="' + esc(t.email) + '">' + esc(t.display_name || '') + '</option>'; }).join('') + '</datalist><div class="hint">The email is how Group Ops knows which tasks are "yours" when that person opens it.</div></div>' : '<p style="margin-top:0" class="mu">' + esc(e.email) + '</p>')
+    + '<div class="fr"><div class="fld"><label class="lb" for="em-name">Name shown in Group Ops</label><input class="in" id="em-name" value="' + esc(e.display_name || '') + '"/></div><div class="fld"><label class="lb" for="em-fb">Name on Facebook</label><input class="in" id="em-fb" value="' + esc(e.fb_name || '') + '"/></div></div>'
+    + '<div class="fld"><label class="lb" for="em-url">Facebook profile link (optional)</label><input class="in" id="em-url" value="' + esc(e.fb_url || '') + '"/></div>'
+    + '<div class="fr"><div class="fld"><label class="lb" for="em-cap">Max group posts per day</label><input class="in" id="em-cap" type="number" min="0" value="' + esc(e.daily_cap == null ? 5 : e.daily_cap) + '"/><div class="hint">0 = no cap. Keeping this low is what keeps a personal profile out of trouble.</div></div>'
+    + '<div class="fld"><label class="lb" for="em-act">Posting</label><select class="in" id="em-act">' + opt('1', 'Active - gets posts assigned', e.active === false ? '0' : '1') + opt('0', 'Off - keep records, assign nothing', e.active === false ? '0' : '1') + '</select></div></div>';
+}
+GO.addEmp = function () { modal('Add employee', empForm({}, true), [{ label: 'Cancel' }, { label: 'Add', cls: 'p', keep: true, fn: function () { empSave(''); return false; } }]); };
+GO.editEmp = function (email) {
+  var e = S.ix.E[email]; if (!e) return; var n = S.mems.filter(function (m) { return m.email === email; }).length;
+  modal('Edit ' + empName(email), empForm(e, false), [{ label: 'Cancel' }, { label: 'Remove', cls: 'dg', keep: true, fn: function () {
+    confirmBox('Remove ' + empName(email) + '?', '<p style="margin-top:0">This deletes their ' + n + ' membership record' + (n === 1 ? '' : 's') + '. Posts they already made stay in the Tracker. To just stop assigning them posts, set Posting to "Off" instead.</p>', 'Remove', async function () { try { await del('go_employees', 'email', email); logIt('employee_remove', email); await loadCore(); render(); toast('Removed', 'ok'); } catch (er) { fail(er); } }, 'dg'); return false;
+  } }, { label: 'Save', cls: 'p', keep: true, fn: function () { empSave(email); return false; } }]);
+};
+async function empSave(email) {
+  var isNew = !email, em = isNew ? val('em-email').toLowerCase() : email;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast('Enter a valid email', 'bad'); return; }
+  if (isNew && S.ix.E[em]) { toast('That person is already on the list', 'bad'); return; }
+  var tm = S.team.filter(function (t) { return String(t.email).toLowerCase() === em; })[0];
+  var row = { email: em, display_name: val('em-name') || (tm && tm.display_name) || em.split('@')[0], fb_name: val('em-fb'), fb_url: val('em-url'), daily_cap: Math.max(0, parseInt(val('em-cap'), 10) || 0), active: val('em-act') !== '0' };
+  try { var r = isNew ? await ins('go_employees', row) : await upd('go_employees', 'email', em, row); if (r) replaceIn(S.emps, r, 'email'); reindex(); logIt(isNew ? 'employee_add' : 'employee_edit', row.display_name + ' <' + em + '>'); closeModal(); render(); toast('Saved', 'ok'); } catch (e) { fail(e); }
+}
+GO.quickEmp = async function (email) {
+  var em = String(email).toLowerCase(), tm = S.team.filter(function (t) { return String(t.email).toLowerCase() === em; })[0] || {};
+  try { var r = await ins('go_employees', { email: em, display_name: tm.display_name || em.split('@')[0] }); if (r) replaceIn(S.emps, r, 'email'); reindex(); logIt('employee_add', em); render(); toast('Added ' + empName(em), 'ok'); } catch (e) { fail(e); }
+};
+GO.saveSet = async function () {
+  var s = S.set; s.default_time = val('st-time') || '18:30'; s.stagger_min = Math.max(0, parseInt(val('st-stag'), 10) || 0); s.emp_gap_min = Math.max(0, parseInt(val('st-gap'), 10) || 0); s.check_days = Math.max(1, parseInt(val('st-chk'), 10) || 14); s.pending_nudge_hours = Math.max(1, parseInt(val('st-nudge'), 10) || 24);
+  s.comment_tpl = $('st-com').value.trim(); s.utm_source = val('st-src') || 'facebook'; s.utm_medium = val('st-med') || 'group';
+  await saveSettings(); render(); toast('Defaults saved', 'ok');
+};
+GO.loadLog = async function () { try { S.log = await req('go_log?select=*&order=at.desc&limit=300'); render(); } catch (e) { fail(e, 'Could not load the log'); } };
+
+/* ---------------- start ---------------- */
+(function () {
+  function start() {
+    render();
+    try { if (window.parent !== window) window.parent.postMessage({ type: 'tgk-tool-ready' }, '*'); } catch (e) {}
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if ($('modal').classList.contains('on')) closeModal(); else closeDrawer(); } });
+    (async function () {
+      await GO.refresh(false);
+      await Promise.all([loadSettings(), loadTeam()]);
+      if (S.ready) { if (S.draft && !S.draft.id && !S.draft.caption && !S.draft.title) S.draft = null; render(); }
+      await loadFitment();
+      if (S.ready && !busy()) { var a = document.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render(); }
+    })();
+    /* keep "due now" honest as time passes, and pick up other people's changes when you come back to the tab */
+    setInterval(function () { if (!S.ready || busy() || document.hidden) return; var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; if (S.view === 'tracker' || S.view === 'overview') render(); }, 60000);
+    function back() { if (document.hidden || !S.ready || busy() || S.view === 'planner') return; if (Date.now() - S.lastLoad > 90000) GO.refresh(false); }
+    document.addEventListener('visibilitychange', back); window.addEventListener('focus', back);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+</body>
+</html>

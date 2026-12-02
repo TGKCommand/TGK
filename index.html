@@ -3326,6 +3326,12 @@ html.cx-sopen #cx-search-close{display:inline-flex;align-items:center;background
       <span class="cc-badge badge-live">LIVE</span>
       <span class="cc-drag-handle">⠿</span>
     </button>
+    <button class="cc-navbtn" id="cc-nav-groupops" onclick="showView('groupops')" draggable="true">
+      <div class="cc-icon" style="background:rgba(224,123,40,.15);color:#E07B28">&#128227;</div>
+      Group Ops
+      <span class="cc-badge badge-live">NEW</span>
+      <span class="cc-drag-handle">&#8942;</span>
+    </button>
     <button class="cc-navbtn" id="cc-nav-arcade" onclick="showView('arcade')" draggable="true">
       <div class="cc-icon" style="background:rgba(248,113,113,.15);color:#f87171">&#127937;</div>
       Arcade
@@ -3421,6 +3427,7 @@ html.cx-sopen #cx-search-close{display:inline-flex;align-items:center;background
       <div class="mod-card ac-orange" onclick="showView('social')" data-mid="social"><div class="mod-card-icon" style="background:rgba(224,123,40,.1)">&#128247;</div><div class="mod-card-name">Social Engine</div><div class="mod-card-cat">Instagram &middot; Facebook &middot; Content</div><div class="mod-card-desc">AI-powered content &mdash; product drops, stories, competitor intel and calendar.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">AI</span><span class="mc-tag mc-gray">Social</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-social"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
       <div class="mod-card ac-teal" onclick="showView('ideas')" data-mid="ideas"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128161;</div><div class="mod-card-name">Idea Generator</div><div class="mod-card-cat">R&amp;D &middot; Product &middot; Market Gaps</div><div class="mod-card-desc">Find market gaps, rank opportunities and discover what to build next on Audi/VAG platforms.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">AI</span><span class="mc-tag mc-orange">R&amp;D</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-ideas"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
       <div class="mod-card ac-teal" onclick="showView('fbgroups')" data-mid="fbgroups"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128101;</div><div class="mod-card-name">FB Group Finder</div><div class="mod-card-cat">Marketing &middot; Communities</div><div class="mod-card-desc">Search Facebook groups by vehicle &mdash; find communities to market your parts and products.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">Marketing</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-fbgroups"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
+      <div class="mod-card ac-orange" onclick="showView('groupops')" data-mid="groupops"><div class="mod-card-icon" style="background:rgba(224,123,40,.1)">&#128227;</div><div class="mod-card-name">Group Ops</div><div class="mod-card-cat">Marketing &middot; Facebook groups</div><div class="mod-card-desc">Find groups from Fitment, track who on the team is in each one, plan and schedule posts, follow approvals, link comments and bans.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">New</span><span class="mc-tag mc-gray">Marketing</span></div><div style="display:flex;align-items:center;gap:7px"><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
     </div>
   </div>
   <div class="dash-section-block" id="dsec-ops">
@@ -4931,7 +4938,7 @@ function showView(name) {
   if (name === 'arcade') { arcInit(); }
   else if (typeof arcPause === 'function') { arcPause(); }
   // Breadcrumb
-  const TOOL_NAMES = {launch:'Product Pages','launch-product':'New Product','launch-convert':'Convert Existing','launch-edit':'Product Page Editor','launch-tpllib':'Template Library',box:'Box Selector',fitment:'Fitment',social:'Social Engine',ideas:'Idea Generator',fbgroups:'FB Group Finder',arcade:'Arcade',timeattack:'Time Attack',toolbox:'Toolbox',projects:'Project Workflow'};
+  const TOOL_NAMES = {launch:'Product Pages','launch-product':'New Product','launch-convert':'Convert Existing','launch-edit':'Product Page Editor','launch-tpllib':'Template Library',box:'Box Selector',fitment:'Fitment',social:'Social Engine',ideas:'Idea Generator',fbgroups:'FB Group Finder',groupops:'Group Ops',arcade:'Arcade',timeattack:'Time Attack',toolbox:'Toolbox',projects:'Project Workflow'};
   const bc = document.getElementById('cc-breadcrumb');
   if (name === 'home') {
     if (bc) bc.classList.remove('visible');
@@ -16597,8 +16604,8 @@ function erpToast(msg, detail) {
 /* ─── LAYOUT ─────────────────────────────────────────── */
 var LAYOUT_KEY = 'tgk_layout_v3';
 var layout = {
-  visible: ['launch','social','ideas','fbgroups','box','fitment','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
-  order:   ['launch','social','ideas','fbgroups','box','fitment','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
+  visible: ['launch','social','ideas','fbgroups','groupops','box','fitment','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
+  order:   ['launch','social','ideas','fbgroups','groupops','box','fitment','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
   pinned:  [],
   custom:  false
 };
@@ -16625,10 +16632,13 @@ function loadLayout() {
   // Grass Hole added after Fitment - same migration, or a saved layout keeps it hidden.
   if (layout.visible.indexOf('grasshole') === -1) layout.visible.push('grasshole');
   if (layout.order.indexOf('grasshole') === -1) layout.order.push('grasshole');
+  // Group Ops added after Grass Hole (v7.41) - same migration, or a saved layout keeps it hidden.
+  if (layout.visible.indexOf('groupops') === -1) layout.visible.push('groupops');
+  if (layout.order.indexOf('groupops') === -1) layout.order.push('groupops');
 }
 
 /* ─── RENDER DASHBOARD ───────────────────────────────── */
-var BUILT_IN = { ai:['launch','social','ideas','fbgroups'], ops:['box','sku','calendar','harness','notes','toolbox'], fun:['arcade','timeattack','grasshole'] };
+var BUILT_IN = { ai:['launch','social','ideas','fbgroups','groupops'], ops:['box','sku','calendar','harness','notes','toolbox'], fun:['arcade','timeattack','grasshole'] };
 
 function renderDashboard() {
   var n = document.getElementById('tpl-name');
@@ -16731,11 +16741,11 @@ var _fd=null;
 function openFilter(){_fd=layout.visible.slice();renderFilterBody();document.getElementById('filter-overlay').classList.add('open');document.getElementById('filter-drawer').classList.add('open');}
 function closeFilter(){document.getElementById('filter-overlay').classList.remove('open');document.getElementById('filter-drawer').classList.remove('open');}
 function saveFilter(){layout.visible=_fd?_fd.slice():[];layout.custom=true;saveLayout();closeFilter();renderDashboard();}
-function resetFilter(){layout.visible=['launch','social','ideas','fbgroups','box','fitment','sku','notes','toolbox','arcade','timeattack','grasshole'].concat(layout.pinned.map(function(p){return'pin_'+p.id;}));layout.custom=false;saveLayout();closeFilter();renderDashboard();}
-function dashShowAll(){layout.visible=['launch','social','ideas','fbgroups','box','fitment','sku','notes','toolbox','arcade','timeattack','grasshole'].concat(layout.pinned.map(function(p){return'pin_'+p.id;}));layout.custom=false;saveLayout();renderDashboard();}
+function resetFilter(){layout.visible=['launch','social','ideas','fbgroups','groupops','box','fitment','sku','notes','toolbox','arcade','timeattack','grasshole'].concat(layout.pinned.map(function(p){return'pin_'+p.id;}));layout.custom=false;saveLayout();closeFilter();renderDashboard();}
+function dashShowAll(){layout.visible=['launch','social','ideas','fbgroups','groupops','box','fitment','sku','notes','toolbox','arcade','timeattack','grasshole'].concat(layout.pinned.map(function(p){return'pin_'+p.id;}));layout.custom=false;saveLayout();renderDashboard();}
 function _fdToggle(id,el){if(!_fd)_fd=[];var i=_fd.indexOf(id);if(i>-1)_fd.splice(i,1);else _fd.push(id);var c=el.querySelector('.fd-chk');if(c)c.classList.toggle('on',_fd.indexOf(id)>-1);}
 var SDEFS=[
-  {lbl:'AI-Powered Tools',items:[{id:'launch',icon:'&#128640;',name:'Product Pages'},{id:'social',icon:'&#128247;',name:'Social Engine'},{id:'ideas',icon:'&#128161;',name:'Idea Generator'},{id:'fbgroups',icon:'&#128101;',name:'FB Group Finder'}]},
+  {lbl:'AI-Powered Tools',items:[{id:'launch',icon:'&#128640;',name:'Product Pages'},{id:'social',icon:'&#128247;',name:'Social Engine'},{id:'ideas',icon:'&#128161;',name:'Idea Generator'},{id:'fbgroups',icon:'&#128101;',name:'FB Group Finder'},{id:'groupops',icon:'&#128227;',name:'Group Ops'}]},
   {lbl:'Operations',items:[{id:'box',icon:'&#128230;',name:'Box Selector'},{id:'fitment',icon:'&#128663;',name:'Fitment'},{id:'sku',icon:'&#127991;',name:'SKU Manager'},{id:'notes',icon:'&#128221;',name:'Notes'},{id:'toolbox',icon:'&#128279;',name:'Toolbox'}]},
   {lbl:'Entertainment',items:[{id:'arcade',icon:'&#127918;',name:'Arcade'},{id:'timeattack',icon:'&#127937;',name:'Time Attack'},{id:'grasshole',icon:'&#9971;',name:'Grass Hole'}]}
 ];
@@ -16776,7 +16786,7 @@ function dashLoadExt(){
   window.showView=function(name){
     if(_orig)_orig(name);
     var bc=document.getElementById('cc-breadcrumb');
-    var NAMES={launch:'Product Pages',box:'Box Selector',fitment:'Fitment',fitment:'Fitment',social:'Social Engine',ideas:'Idea Generator',fbgroups:'FB Group Finder',arcade:'Arcade',timeattack:'Time Attack',toolbox:'Toolbox'};
+    var NAMES={launch:'Product Pages',box:'Box Selector',fitment:'Fitment',fitment:'Fitment',social:'Social Engine',ideas:'Idea Generator',fbgroups:'FB Group Finder',groupops:'Group Ops',arcade:'Arcade',timeattack:'Time Attack',toolbox:'Toolbox'};
     if(name==='home'){if(bc)bc.classList.remove('visible');dashLoadExt();}
     else{if(bc)bc.classList.add('visible');var lbl=document.getElementById('cc-bc-label');if(lbl)lbl.textContent=NAMES[name]||name;}
     // Bridge: watch product form
@@ -21242,7 +21252,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.40'; /* v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.41'; /* v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
@@ -32243,7 +32253,7 @@ html[data-theme="dark"] #ct-cal-fly .cf-ft button{background:#101315;color:#dfe5
   });
   /* ------------------------------------------------------------ same breadcrumb + Close on every module */
   var VIEW_LABEL = { launch: 'Product Pages', box: 'Box Selector', social: 'Social Engine', ideas: 'Idea Generator', fbgroups: 'FB Group Finder',
-    toolbox: 'Toolbox', arcade: 'Arcade', fitment: 'Fitment', projects: 'Projects' };
+    toolbox: 'Toolbox', arcade: 'Arcade', fitment: 'Fitment', groupops: 'Group Ops', projects: 'Projects' };
   function nativeBar(name) {
     if (!name || name === 'home') return;
     var lbl = q('#cc-breadcrumb #cc-bc-label'), acts = q('#cc-bc-actions'), bc = q('#cc-breadcrumb'); if (!acts || !bc) return;
@@ -32618,6 +32628,19 @@ window.openFitment = openFitment;
 (function(){
   var _sv = window.showView;
   window.showView = function(n){ if(n === 'fitment'){ openFitment(); return; } return _sv.apply(this, arguments); };
+})();
+</script>
+<script>
+/* ===== v7.41 Group Ops lives in its own file (TGK_GroupOps.html), same as Fitment. Every way of opening it (card, header button, dashboard layout) calls showView('groupops'). ===== */
+var GROUPOPS_URL = 'https://command.tgkmotorsport.com/TGK_GroupOps.html';
+function openGroupOps(){
+  if(typeof window.openToolUrl === 'function'){ window.openToolUrl('Group Ops', GROUPOPS_URL, {id:'groupops', noAuth:false, game:false}); }
+  else { window.open(GROUPOPS_URL, '_blank', 'noopener'); }
+}
+window.openGroupOps = openGroupOps;
+(function(){
+  var _sv = window.showView;
+  window.showView = function(n){ if(n === 'groupops'){ openGroupOps(); return; } return _sv.apply(this, arguments); };
 })();
 </script>
 </body>
