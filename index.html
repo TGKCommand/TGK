@@ -3320,10 +3320,9 @@ html.cx-sopen #cx-search-close{display:inline-flex;align-items:center;background
       <span class="cc-badge badge-live">LIVE</span>
       <span class="cc-drag-handle">⠿</span>
     </button>
-    <button class="cc-navbtn" id="cc-nav-fbgroups" onclick="showView('fbgroups')" draggable="true">
-      <div class="cc-icon" style="background:rgba(42,191,170,.15);color:#2ABFAA">&#128101;</div>
-      FB Group Finder
-      <span class="cc-badge badge-live">LIVE</span>
+    <button class="cc-navbtn" id="cc-nav-fbgroups" onclick="openOldGroupFinder()" draggable="true" title="Replaced by Group Ops. Kept so nothing is lost.">
+      <div class="cc-icon" style="background:rgba(255,255,255,.06);color:#8a9099">&#128101;</div>
+      Group Finder (old)
       <span class="cc-drag-handle">⠿</span>
     </button>
     <button class="cc-navbtn" id="cc-nav-groupops" onclick="showView('groupops')" draggable="true">
@@ -3426,7 +3425,7 @@ html.cx-sopen #cx-search-close{display:inline-flex;align-items:center;background
 
       <div class="mod-card ac-orange" onclick="showView('social')" data-mid="social"><div class="mod-card-icon" style="background:rgba(224,123,40,.1)">&#128247;</div><div class="mod-card-name">Social Engine</div><div class="mod-card-cat">Instagram &middot; Facebook &middot; Content</div><div class="mod-card-desc">AI-powered content &mdash; product drops, stories, competitor intel and calendar.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">AI</span><span class="mc-tag mc-gray">Social</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-social"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
       <div class="mod-card ac-teal" onclick="showView('ideas')" data-mid="ideas"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128161;</div><div class="mod-card-name">Idea Generator</div><div class="mod-card-cat">R&amp;D &middot; Product &middot; Market Gaps</div><div class="mod-card-desc">Find market gaps, rank opportunities and discover what to build next on Audi/VAG platforms.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">AI</span><span class="mc-tag mc-orange">R&amp;D</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-ideas"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
-      <div class="mod-card ac-teal" onclick="showView('fbgroups')" data-mid="fbgroups"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128101;</div><div class="mod-card-name">FB Group Finder</div><div class="mod-card-cat">Marketing &middot; Communities</div><div class="mod-card-desc">Search Facebook groups by vehicle &mdash; find communities to market your parts and products.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">Marketing</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-fbgroups"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
+      <div class="mod-card ac-teal" onclick="showView('fbgroups')" data-mid="fbgroups" style="display:none!important" aria-hidden="true"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128101;</div><div class="mod-card-name">FB Group Finder</div><div class="mod-card-cat">Marketing &middot; Communities</div><div class="mod-card-desc">Search Facebook groups by vehicle &mdash; find communities to market your parts and products.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">Marketing</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-fbgroups"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
       <div class="mod-card ac-orange" onclick="showView('groupops')" data-mid="groupops"><div class="mod-card-icon" style="background:rgba(224,123,40,.1)">&#128227;</div><div class="mod-card-name">Group Ops</div><div class="mod-card-cat">Marketing &middot; Facebook groups</div><div class="mod-card-desc">Find groups from Fitment, track who on the team is in each one, plan and schedule posts, follow approvals, link comments and bans.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">New</span><span class="mc-tag mc-gray">Marketing</span></div><div style="display:flex;align-items:center;gap:7px"><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
     </div>
   </div>
@@ -21252,7 +21251,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.41'; /* v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.42'; /* v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
@@ -32633,14 +32632,24 @@ window.openFitment = openFitment;
 <script>
 /* ===== v7.41 Group Ops lives in its own file (TGK_GroupOps.html), same as Fitment. Every way of opening it (card, header button, dashboard layout) calls showView('groupops'). ===== */
 var GROUPOPS_URL = 'https://command.tgkmotorsport.com/TGK_GroupOps.html';
-function openGroupOps(){
-  if(typeof window.openToolUrl === 'function'){ window.openToolUrl('Group Ops', GROUPOPS_URL, {id:'groupops', noAuth:false, game:false}); }
-  else { window.open(GROUPOPS_URL, '_blank', 'noopener'); }
+function openGroupOps(tab){
+  var url = GROUPOPS_URL + (tab ? '#' + tab : '');
+  if(typeof window.openToolUrl === 'function'){ window.openToolUrl('Group Ops', url, {id:'groupops', noAuth:false, game:false}); }
+  else { window.open(url, '_blank', 'noopener'); }
 }
 window.openGroupOps = openGroupOps;
+/* v7.42 the FB Group Finder is folded into Group Ops. showView('fbgroups') (dashboard card, search, saved layouts) now opens Group Ops' finder.
+   openOldGroupFinder() still opens the original Finder; while it is open, its own showView('fbgroups') calls pass straight through.
+   To undo: delete the 'fbgroups' line below and the style="display:none" on the fbgroups dashboard card. */
+var __fbgOld = false;
 (function(){
   var _sv = window.showView;
-  window.showView = function(n){ if(n === 'groupops'){ openGroupOps(); return; } return _sv.apply(this, arguments); };
+  window.showView = function(n){
+    if(n === 'groupops'){ openGroupOps(); return; }
+    if(n === 'fbgroups' && !__fbgOld){ var v = document.getElementById('view-fbgroups'); if(!(v && v.classList.contains('active'))){ openGroupOps('find'); return; } }
+    return _sv.apply(this, arguments);
+  };
+  window.openOldGroupFinder = function(){ if(typeof window.ccCloseDrawer === 'function'){ try{ window.ccCloseDrawer(); }catch(e){} } __fbgOld = true; try{ return window.showView('fbgroups'); } finally { __fbgOld = false; } };
 })();
 </script>
 </body>
