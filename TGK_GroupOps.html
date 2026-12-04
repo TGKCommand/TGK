@@ -69,7 +69,11 @@ a{color:var(--teal-d)}
 table{width:100%;border-collapse:collapse}
 thead{background:var(--th)}
 th{text-align:left;padding:8px 10px;font-size:12.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--tx2);border-bottom:2px solid var(--teal);vertical-align:bottom;line-height:1.25}
-th.sort{cursor:pointer}
+th.sort{cursor:pointer;user-select:none}
+th.sort:hover,th.sort:focus-visible{color:var(--teal-d);outline:none}
+th.sort .si{display:inline-block;margin-left:5px;font-size:10px;opacity:.38}
+th.sort.on{color:var(--teal-d)}
+th.sort.on .si{opacity:1}
 td{padding:9px 10px;border-top:1px solid var(--bd);vertical-align:middle;overflow-wrap:anywhere}
 tbody tr:first-child td{border-top:0}
 tr.click{cursor:pointer}
@@ -184,6 +188,8 @@ pre.sql{margin:0;padding:12px;background:#14171a;color:#d1fae5;border-radius:2px
   <h1>Group Ops</h1><span class="s" id="tb-sub">Facebook groups: find, join, post, track</span>
   <span class="sp"></span>
   <span class="who" id="who">not signed in</span>
+  <button class="bt" type="button" id="bt-undo" onclick="GO.undo()" disabled title="Nothing to undo yet">&#8630; Undo</button>
+  <button class="bt" type="button" id="bt-redo" onclick="GO.redo()" disabled title="Nothing to redo">Redo &#8631;</button>
   <button class="bt" type="button" onclick="GO.refresh(true)" title="Reload everything from the database">Refresh</button>
   <button class="bt p" type="button" onclick="GO.go('planner')">+ New post</button>
   <span class="ver" id="ver"></span>
@@ -209,13 +215,13 @@ pre.sql{margin:0;padding:12px;background:#14171a;color:#d1fae5;border-radius:2px
               workspace rows tgk_social_post_* (Social Publisher)                    - read only (reuse captions)
               anthropic-proxy edge function         - AI wording + web-search group discovery
    ==================================================================================================== */
-var TGK_GROUPOPS_VERSION = 'v1.3';   /* v1.3: Results tab (orders per group / person / post from Shopify); Group Finder folded in (deep link #find, leftover check, tags + last-posted carried over). v1.2: same website skin as the other Command Center tools (Saira, plates, slanted chips, TGK badge); tables fit their cards, no scroll boxes inside cards. v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
+var TGK_GROUPOPS_VERSION = 'v1.5';   /* v1.5: Undo / Redo for every saved change (header buttons, Ctrl+Z / Ctrl+Y); every table column sorts on click. v1.4: setup SQL adds go_groups.alt_keys for the browser helper (TGK Group Ops Helper v0.1); no change to how the tool works. v1.3: Results tab (orders per group / person / post from Shopify); Group Finder folded in (deep link #find, leftover check, tags + last-posted carried over). v1.2: same website skin as the other Command Center tools (Saira, plates, slanted chips, TGK badge); tables fit their cards, no scroll boxes inside cards. v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
 var SB_URL = 'https://piamamighqiielfztgic.supabase.co';
 var SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';
 var GO_TRUST = /^https:\/\/([a-z0-9-]+\.)*tgkmotorsport\.com$|^https:\/\/tgkcommand\.github\.io$/i;
 var SET_ID = 'tgk_groupops_settings_v1';
 var SITE = 'https://tgkmotorsport.com';
-var SETUP_SQL = "-- =====================================================================\n-- TGK Group Ops - database setup (v1.3)\n-- Run this ONCE in Supabase: SQL Editor > New query > paste > Run.\n-- Safe to run again: every statement is \"if not exists\" / \"or replace\".\n-- It only CREATES new go_* tables. It does not touch any existing table.\n-- =====================================================================\n\ncreate extension if not exists pgcrypto;\n\n-- 1) Facebook groups -------------------------------------------------\ncreate table if not exists public.go_groups (\n  id                uuid primary key default gen_random_uuid(),\n  name              text not null,\n  url               text not null default '',\n  url_key           text unique,                       -- normalized link, stops duplicates\n  members           integer,\n  privacy           text not null default '',          -- 'public' | 'private' | ''\n  platforms         text[] not null default '{}',      -- Fitment platform keys, e.g. {\"Audi B8\",\"Audi B8.5\"}\n  makes             text[] not null default '{}',      -- make-wide groups, e.g. {\"Audi\"}\n  state             text not null default 'candidate', -- 'candidate' | 'verified' | 'dead'\n  source            text not null default 'manual',    -- 'manual' | 'finder' | 'ai' | 'csv'\n  vendors_allowed   text not null default 'unknown',   -- 'yes' | 'no' | 'unknown'\n  approval_required text not null default 'unknown',   -- 'yes' | 'no' | 'unknown'\n  link_policy       text not null default 'unknown',   -- 'post' | 'comment' | 'none' | 'unknown'\n  promo_days        integer[] not null default '{}',   -- 0=Sun .. 6=Sat; empty = any day\n  min_days_between  integer not null default 0,        -- 0 = no limit\n  max_per_week      integer not null default 0,        -- 0 = no limit\n  priority          integer not null default 2,        -- 1 high, 2 normal, 3 low\n  rules_text        text not null default '',          -- pasted group rules\n  notes             text not null default '',\n  finder_id         text,                              -- id of the same group in the FB Group Finder library\n  verified_at       timestamptz,\n  verified_by       text,\n  created_by        text,\n  created_at        timestamptz not null default now(),\n  updated_at        timestamptz not null default now()\n);\ncreate index if not exists go_groups_platforms_idx on public.go_groups using gin (platforms);\ncreate index if not exists go_groups_state_idx on public.go_groups (state);\n\n-- 2) Employees who post (their own real profiles) ----------------------\ncreate table if not exists public.go_employees (\n  email        text primary key,                       -- same email as team_members / Command Center sign-in\n  display_name text not null default '',\n  fb_name      text not null default '',               -- name shown on Facebook\n  fb_url       text not null default '',               -- link to their Facebook profile\n  active       boolean not null default true,\n  daily_cap    integer not null default 5,             -- max group posts per day\n  level        integer not null default 1,             -- 1 assisted, 2 read-only checks, 3 approved posting (2/3 reserved)\n  created_at   timestamptz not null default now(),\n  updated_at   timestamptz not null default now()\n);\n\n-- 3) Which employee is in which group ----------------------------------\ncreate table if not exists public.go_memberships (\n  id              uuid primary key default gen_random_uuid(),\n  group_id        uuid not null references public.go_groups(id) on delete cascade,\n  email           text not null references public.go_employees(email) on delete cascade on update cascade,\n  status          text not null default 'none',        -- none | requested | member | restricted | banned | removed | left\n  since           date,\n  last_checked_at timestamptz,\n  note            text not null default '',\n  updated_by      text,\n  updated_at      timestamptz not null default now(),\n  unique (group_id, email)\n);\ncreate index if not exists go_memberships_email_idx on public.go_memberships (email);\n\n-- 4) Posts (one piece of content) --------------------------------------\ncreate table if not exists public.go_posts (\n  id             uuid primary key default gen_random_uuid(),\n  title          text not null default '',\n  kind           text not null default 'promo',        -- preorder | promo | update | other\n  product_handle text,\n  product_title  text,\n  sku            text,\n  platforms      text[] not null default '{}',\n  caption        text not null default '',\n  variants       jsonb not null default '[]'::jsonb,   -- alternate wordings\n  image_url      text not null default '',\n  link_url       text not null default '',\n  utm_campaign   text not null default '',\n  comment_text   text not null default '',             -- follow-up comment, {link} is replaced\n  status         text not null default 'draft',        -- draft | scheduled | cancelled\n  draft          jsonb not null default '{}'::jsonb,   -- planner state for drafts (picked groups, times)\n  created_by     text,\n  created_at     timestamptz not null default now(),\n  updated_at     timestamptz not null default now()\n);\n\nalter table public.go_posts add column if not exists draft jsonb not null default '{}'::jsonb;\n\n-- 5) Targets (one post in one group by one employee) --------------------\ncreate table if not exists public.go_targets (\n  id              uuid primary key default gen_random_uuid(),\n  post_id         uuid not null references public.go_posts(id) on delete cascade,\n  group_id        uuid not null references public.go_groups(id) on delete cascade,\n  email           text,                                -- assigned employee\n  scheduled_at    timestamptz,\n  status          text not null default 'scheduled',   -- scheduled | posted_pending | live | comment_done | declined | removed | skipped\n  caption         text not null default '',            -- final wording for this group\n  link_final      text not null default '',            -- link with tracking tags\n  comment_final   text not null default '',\n  post_url        text not null default '',\n  posted_at       timestamptz,\n  approved_at     timestamptz,\n  comment_at      timestamptz,\n  rule_warnings   jsonb not null default '[]'::jsonb,\n  override_reason text not null default '',\n  override_by     text,\n  note            text not null default '',\n  updated_by      text,\n  created_at      timestamptz not null default now(),\n  updated_at      timestamptz not null default now()\n);\ncreate index if not exists go_targets_post_idx on public.go_targets (post_id);\ncreate index if not exists go_targets_group_idx on public.go_targets (group_id);\ncreate index if not exists go_targets_status_idx on public.go_targets (status, scheduled_at);\ncreate index if not exists go_targets_email_idx on public.go_targets (email, scheduled_at);\n\n-- 6) Activity log (who did what, including rule overrides) -------------\ncreate table if not exists public.go_log (\n  id        bigint generated always as identity primary key,\n  at        timestamptz not null default now(),\n  email     text,\n  kind      text not null,                             -- e.g. group_add, verify, member_status, post_schedule, override, posted, approved, comment, declined, removed\n  group_id  uuid,\n  post_id   uuid,\n  target_id uuid,\n  detail    text not null default ''\n);\ncreate index if not exists go_log_at_idx on public.go_log (at desc);\n\n-- 7) Orders that came from a group link (filled by the groupops-results edge function; read only for the team)\ncreate table if not exists public.go_orders (\n  order_id     text primary key,                       -- Shopify order id\n  order_name   text not null default '',               -- e.g. #10421\n  ordered_at   timestamptz,\n  total        numeric not null default 0,\n  currency     text not null default 'USD',\n  cancelled    boolean not null default false,\n  utm_campaign text not null default '',\n  utm_content  text not null default '',               -- group--employee\n  utm_source   text not null default '',\n  utm_medium   text not null default '',\n  landing      text not null default '',\n  visit        text not null default '',               -- 'last' or 'first' visit carried the tag\n  synced_at    timestamptz not null default now()\n);\ncreate index if not exists go_orders_at_idx on public.go_orders (ordered_at desc);\nalter table public.go_orders enable row level security;\ndrop policy if exists go_orders_team_read on public.go_orders;\ncreate policy go_orders_team_read on public.go_orders for select to authenticated using (true);\ngrant select on public.go_orders to authenticated;\n\n-- keep updated_at fresh ---------------------------------------------------\ncreate or replace function public.go_touch() returns trigger language plpgsql as $$\nbegin new.updated_at = now(); return new; end $$;\n\ndo $$\ndeclare t text;\nbegin\n  foreach t in array array['go_groups','go_employees','go_memberships','go_posts','go_targets'] loop\n    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);\n    execute format('create trigger %I before update on public.%I for each row execute function public.go_touch()', t || '_touch', t);\n  end loop;\nend $$;\n\n-- security: only signed-in TGK users (Command Center sign-in) can read or write\ndo $$\ndeclare t text;\nbegin\n  foreach t in array array['go_groups','go_employees','go_memberships','go_posts','go_targets','go_log'] loop\n    execute format('alter table public.%I enable row level security', t);\n    execute format('drop policy if exists %I on public.%I', t || '_team', t);\n    execute format('create policy %I on public.%I for all to authenticated using (true) with check (true)', t || '_team', t);\n    execute format('grant select, insert, update, delete on public.%I to authenticated', t);\n  end loop;\nend $$;\n\n-- tell the API about the new tables right away\nnotify pgrst, 'reload schema';\n";
+var SETUP_SQL = "-- =====================================================================\n-- TGK Group Ops - database setup (v1.4)\n-- Run this ONCE in Supabase: SQL Editor > New query > paste > Run.\n-- Safe to run again: every statement is \"if not exists\" / \"or replace\".\n-- It only CREATES new go_* tables. It does not touch any existing table.\n-- =====================================================================\n\ncreate extension if not exists pgcrypto;\n\n-- 1) Facebook groups -------------------------------------------------\ncreate table if not exists public.go_groups (\n  id                uuid primary key default gen_random_uuid(),\n  name              text not null,\n  url               text not null default '',\n  url_key           text unique,                       -- normalized link, stops duplicates\n  members           integer,\n  privacy           text not null default '',          -- 'public' | 'private' | ''\n  platforms         text[] not null default '{}',      -- Fitment platform keys, e.g. {\"Audi B8\",\"Audi B8.5\"}\n  makes             text[] not null default '{}',      -- make-wide groups, e.g. {\"Audi\"}\n  state             text not null default 'candidate', -- 'candidate' | 'verified' | 'dead'\n  source            text not null default 'manual',    -- 'manual' | 'finder' | 'ai' | 'csv'\n  vendors_allowed   text not null default 'unknown',   -- 'yes' | 'no' | 'unknown'\n  approval_required text not null default 'unknown',   -- 'yes' | 'no' | 'unknown'\n  link_policy       text not null default 'unknown',   -- 'post' | 'comment' | 'none' | 'unknown'\n  promo_days        integer[] not null default '{}',   -- 0=Sun .. 6=Sat; empty = any day\n  min_days_between  integer not null default 0,        -- 0 = no limit\n  max_per_week      integer not null default 0,        -- 0 = no limit\n  priority          integer not null default 2,        -- 1 high, 2 normal, 3 low\n  rules_text        text not null default '',          -- pasted group rules\n  notes             text not null default '',\n  finder_id         text,                              -- id of the same group in the FB Group Finder library\n  verified_at       timestamptz,\n  verified_by       text,\n  created_by        text,\n  created_at        timestamptz not null default now(),\n  updated_at        timestamptz not null default now()\n);\ncreate index if not exists go_groups_platforms_idx on public.go_groups using gin (platforms);\ncreate index if not exists go_groups_state_idx on public.go_groups (state);\n\n-- other addresses the same group answers to (number vs name); filled by the browser helper\nalter table public.go_groups add column if not exists alt_keys text[] not null default '{}';\n\n-- 2) Employees who post (their own real profiles) ----------------------\ncreate table if not exists public.go_employees (\n  email        text primary key,                       -- same email as team_members / Command Center sign-in\n  display_name text not null default '',\n  fb_name      text not null default '',               -- name shown on Facebook\n  fb_url       text not null default '',               -- link to their Facebook profile\n  active       boolean not null default true,\n  daily_cap    integer not null default 5,             -- max group posts per day\n  level        integer not null default 1,             -- 1 assisted, 2 read-only checks, 3 approved posting (2/3 reserved)\n  created_at   timestamptz not null default now(),\n  updated_at   timestamptz not null default now()\n);\n\n-- 3) Which employee is in which group ----------------------------------\ncreate table if not exists public.go_memberships (\n  id              uuid primary key default gen_random_uuid(),\n  group_id        uuid not null references public.go_groups(id) on delete cascade,\n  email           text not null references public.go_employees(email) on delete cascade on update cascade,\n  status          text not null default 'none',        -- none | requested | member | restricted | banned | removed | left\n  since           date,\n  last_checked_at timestamptz,\n  note            text not null default '',\n  updated_by      text,\n  updated_at      timestamptz not null default now(),\n  unique (group_id, email)\n);\ncreate index if not exists go_memberships_email_idx on public.go_memberships (email);\n\n-- 4) Posts (one piece of content) --------------------------------------\ncreate table if not exists public.go_posts (\n  id             uuid primary key default gen_random_uuid(),\n  title          text not null default '',\n  kind           text not null default 'promo',        -- preorder | promo | update | other\n  product_handle text,\n  product_title  text,\n  sku            text,\n  platforms      text[] not null default '{}',\n  caption        text not null default '',\n  variants       jsonb not null default '[]'::jsonb,   -- alternate wordings\n  image_url      text not null default '',\n  link_url       text not null default '',\n  utm_campaign   text not null default '',\n  comment_text   text not null default '',             -- follow-up comment, {link} is replaced\n  status         text not null default 'draft',        -- draft | scheduled | cancelled\n  draft          jsonb not null default '{}'::jsonb,   -- planner state for drafts (picked groups, times)\n  created_by     text,\n  created_at     timestamptz not null default now(),\n  updated_at     timestamptz not null default now()\n);\n\nalter table public.go_posts add column if not exists draft jsonb not null default '{}'::jsonb;\n\n-- 5) Targets (one post in one group by one employee) --------------------\ncreate table if not exists public.go_targets (\n  id              uuid primary key default gen_random_uuid(),\n  post_id         uuid not null references public.go_posts(id) on delete cascade,\n  group_id        uuid not null references public.go_groups(id) on delete cascade,\n  email           text,                                -- assigned employee\n  scheduled_at    timestamptz,\n  status          text not null default 'scheduled',   -- scheduled | posted_pending | live | comment_done | declined | removed | skipped\n  caption         text not null default '',            -- final wording for this group\n  link_final      text not null default '',            -- link with tracking tags\n  comment_final   text not null default '',\n  post_url        text not null default '',\n  posted_at       timestamptz,\n  approved_at     timestamptz,\n  comment_at      timestamptz,\n  rule_warnings   jsonb not null default '[]'::jsonb,\n  override_reason text not null default '',\n  override_by     text,\n  note            text not null default '',\n  updated_by      text,\n  created_at      timestamptz not null default now(),\n  updated_at      timestamptz not null default now()\n);\ncreate index if not exists go_targets_post_idx on public.go_targets (post_id);\ncreate index if not exists go_targets_group_idx on public.go_targets (group_id);\ncreate index if not exists go_targets_status_idx on public.go_targets (status, scheduled_at);\ncreate index if not exists go_targets_email_idx on public.go_targets (email, scheduled_at);\n\n-- 6) Activity log (who did what, including rule overrides) -------------\ncreate table if not exists public.go_log (\n  id        bigint generated always as identity primary key,\n  at        timestamptz not null default now(),\n  email     text,\n  kind      text not null,                             -- e.g. group_add, verify, member_status, post_schedule, override, posted, approved, comment, declined, removed\n  group_id  uuid,\n  post_id   uuid,\n  target_id uuid,\n  detail    text not null default ''\n);\ncreate index if not exists go_log_at_idx on public.go_log (at desc);\n\n-- 7) Orders that came from a group link (filled by the groupops-results edge function; read only for the team)\ncreate table if not exists public.go_orders (\n  order_id     text primary key,                       -- Shopify order id\n  order_name   text not null default '',               -- e.g. #10421\n  ordered_at   timestamptz,\n  total        numeric not null default 0,\n  currency     text not null default 'USD',\n  cancelled    boolean not null default false,\n  utm_campaign text not null default '',\n  utm_content  text not null default '',               -- group--employee\n  utm_source   text not null default '',\n  utm_medium   text not null default '',\n  landing      text not null default '',\n  visit        text not null default '',               -- 'last' or 'first' visit carried the tag\n  synced_at    timestamptz not null default now()\n);\ncreate index if not exists go_orders_at_idx on public.go_orders (ordered_at desc);\nalter table public.go_orders enable row level security;\ndrop policy if exists go_orders_team_read on public.go_orders;\ncreate policy go_orders_team_read on public.go_orders for select to authenticated using (true);\ngrant select on public.go_orders to authenticated;\n\n-- keep updated_at fresh ---------------------------------------------------\ncreate or replace function public.go_touch() returns trigger language plpgsql as $$\nbegin new.updated_at = now(); return new; end $$;\n\ndo $$\ndeclare t text;\nbegin\n  foreach t in array array['go_groups','go_employees','go_memberships','go_posts','go_targets'] loop\n    execute format('drop trigger if exists %I on public.%I', t || '_touch', t);\n    execute format('create trigger %I before update on public.%I for each row execute function public.go_touch()', t || '_touch', t);\n  end loop;\nend $$;\n\n-- security: only signed-in TGK users (Command Center sign-in) can read or write\ndo $$\ndeclare t text;\nbegin\n  foreach t in array array['go_groups','go_employees','go_memberships','go_posts','go_targets','go_log'] loop\n    execute format('alter table public.%I enable row level security', t);\n    execute format('drop policy if exists %I on public.%I', t || '_team', t);\n    execute format('create policy %I on public.%I for all to authenticated using (true) with check (true)', t || '_team', t);\n    execute format('grant select, insert, update, delete on public.%I to authenticated', t);\n  end loop;\nend $$;\n\n-- tell the API about the new tables right away\nnotify pgrst, 'reload schema';\n";
 var EDGE_SRC = "// TGK Group Ops - \"groupops-results\" Supabase Edge Function (v1.0)\n// What it does: reads recent Shopify orders, keeps the ones whose shopper arrived through a Group Ops link\n// (utm_medium = group), and saves one row per order into public.go_orders. Read only on the Shopify side.\n// Uses the secrets the other TGK functions already use: SHOPIFY_STORE, SHOPIFY_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.\n// Only a signed-in TGK user can run it.\nimport { createClient } from 'https://esm.sh/@supabase/supabase-js@2'\n\nconst cors = {\n  'Access-Control-Allow-Origin': '*',\n  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',\n  'Access-Control-Allow-Methods': 'POST, OPTIONS',\n}\nfunction json(body: unknown, status = 200) {\n  return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })\n}\ntype Visit = { landingPage?: string | null; occurredAt?: string | null; utmParameters?: { campaign?: string | null; content?: string | null; medium?: string | null; source?: string | null } | null } | null\n\nDeno.serve(async (req: Request) => {\n  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })\n  try {\n    const db = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '')\n    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\\s+/i, '')\n    const { data: who, error: whoErr } = await db.auth.getUser(token)\n    if (whoErr || !who?.user) return json({ error: 'not_signed_in' }, 401)\n\n    const body = await req.json().catch(() => ({}))\n    const days = Math.min(60, Math.max(1, Number(body.days) || 30))          // Shopify only serves the last 60 days of orders by default\n    const medium = String(body.medium || 'group').toLowerCase()\n    const store = (Deno.env.get('SHOPIFY_STORE') || '').replace('https://', '').replace('http://', '').replace(/\\/+$/, '')\n    const key = Deno.env.get('SHOPIFY_KEY') || ''\n    if (!store || !key) return json({ error: 'shopify_not_configured' })\n\n    const since = new Date(Date.now() - days * 864e5).toISOString()\n    const visit = 'landingPage occurredAt utmParameters { campaign content medium source }'\n    const query = 'query($c: String) { orders(first: 100, after: $c, sortKey: CREATED_AT, reverse: true, query: \"created_at:>=\\'' + since + '\\'\") { pageInfo { hasNextPage endCursor } nodes { id name createdAt cancelledAt test currentTotalPriceSet { shopMoney { amount currencyCode } } customerJourneySummary { firstVisit { ' + visit + ' } lastVisit { ' + visit + ' } } } } }'\n\n    const rows: Record<string, unknown>[] = []\n    let cursor: string | null = null, scanned = 0\n    for (let page = 0; page < 30; page++) {\n      const resp: any = await fetch('https://' + store + '/admin/api/2024-01/graphql.json', {\n        method: 'POST', headers: { 'X-Shopify-Access-Token': key, 'Content-Type': 'application/json' },\n        body: JSON.stringify({ query, variables: { c: cursor } }),\n      }).then((r) => r.json())\n      if (resp?.errors) return json({ error: 'shopify_error', detail: JSON.stringify(resp.errors).slice(0, 400) })\n      const conn: any = resp?.data?.orders\n      if (!conn) return json({ error: 'shopify_error', detail: 'no orders in the answer' })\n      for (const o of conn.nodes || []) {\n        scanned++\n        if (o.test) continue\n        const j = o.customerJourneySummary || {}\n        const isOurs = (v: Visit) => !!v && String(v.utmParameters?.medium || '').toLowerCase() === medium\n        const lastV: Visit = j.lastVisit || null, firstV: Visit = j.firstVisit || null\n        const v = isOurs(lastV) ? lastV : isOurs(firstV) ? firstV : null\n        if (!v) continue\n        rows.push({\n          order_id: String(o.id), order_name: o.name || '', ordered_at: o.createdAt, cancelled: !!o.cancelledAt,\n          total: Number(o.currentTotalPriceSet?.shopMoney?.amount || 0), currency: o.currentTotalPriceSet?.shopMoney?.currencyCode || 'USD',\n          utm_campaign: v.utmParameters?.campaign || '', utm_content: v.utmParameters?.content || '', utm_source: v.utmParameters?.source || '', utm_medium: v.utmParameters?.medium || '',\n          landing: String(v.landingPage || '').slice(0, 500), visit: v === lastV ? 'last' : 'first', synced_at: new Date().toISOString(),\n        })\n      }\n      if (!conn.pageInfo?.hasNextPage) break\n      cursor = conn.pageInfo.endCursor\n    }\n    for (let i = 0; i < rows.length; i += 200) {\n      const { error } = await db.from('go_orders').upsert(rows.slice(i, i + 200), { onConflict: 'order_id' })\n      if (error) return json({ error: 'save_failed', detail: error.message })\n    }\n    return json({ ok: true, days, scanned, matched: rows.length })\n  } catch (e) {\n    return json({ error: 'crashed', detail: String((e as Error)?.message || e) })\n  }\n})\n";
 
 var MEM = [
@@ -375,9 +381,92 @@ async function all(path) {                                 /* page until a short
   }
   return out;
 }
-async function ins(table, rows) { var r = await req(table, { method: 'POST', body: rows }); return Array.isArray(rows) ? (r || []) : (r && r[0]); }
-async function upd(table, col, val, patch) { var r = await req(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'PATCH', body: patch }); return r && r[0]; }
-async function del(table, col, val) { await req(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }
+/* ---------------- undo / redo ----------------
+   Every saved change goes through the helpers below. Each one notes what the row looked like before and after, so a change can be
+   put back exactly (undo) or made again (redo). Changes made by one click are grouped into one step. Before undoing, each row is
+   checked against the database: if someone else has changed it since, the undo is refused instead of overwriting their work.
+   History is per person and lasts until the page is reloaded. The activity log and fetched Shopify orders are not part of it. */
+var HIST = { undo: [], redo: [], cur: null, pending: 0, timer: null, busy: false };
+var PKCOL = { go_employees: 'email' };
+var KIDS = { go_groups: [['go_memberships', 'group_id'], ['go_targets', 'group_id']], go_posts: [['go_targets', 'post_id']], go_employees: [['go_memberships', 'email']] };
+var HIST_NAMES = { group_add: 'Add group', group_edit: 'Edit group', group_delete: 'Delete group', verify: 'Verify group', member_status: 'Membership', ban: 'Membership', post_schedule: 'Schedule post', post_draft: 'Save draft', post_cancel: 'Cancel remaining posts', post_delete: 'Delete post',
+  posted: 'Mark posted', approved: 'Mark live', comment: 'Comment added', declined: 'Mark declined', removed: 'Mark removed', reschedule: 'Change post', skipped: 'Skip post', undo: 'Back to scheduled', employee_add: 'Add employee', employee_edit: 'Edit employee', employee_remove: 'Remove employee', 'import': 'Import groups', override: 'Schedule post' };
+var TABLE_NAMES = { go_groups: 'group', go_employees: 'employee', go_memberships: 'membership', go_posts: 'post', go_targets: 'scheduled post' };
+function pkOf(t) { return PKCOL[t] || 'id'; }
+function undoable(t) { return !!TABLE_NAMES[t]; }
+var HVER = {};                                             /* table|key -> the version of each row as last written from THIS screen */
+function hver(table, row) { if (row) HVER[table + '|' + row[pkOf(table)]] = row.updated_at; }
+function hmine(table, cur) { return cur.updated_at === HVER[table + '|' + cur[pkOf(table)]]; }
+function histRec(op) { if (HIST.busy) return; if (op.k === 'upd') hver(op.table, op.after); else if (op.k === 'ins') op.rows.forEach(function (r) { hver(op.table, r); }); if (!HIST.cur) HIST.cur = { ops: [], label: '' }; clearTimeout(HIST.timer); HIST.cur.ops.push(op); }
+function histIdle() { clearTimeout(HIST.timer); if (HIST.cur && !HIST.pending) HIST.timer = setTimeout(histClose, 350); }
+function histClose() {
+  clearTimeout(HIST.timer); var c = HIST.cur; HIST.cur = null; if (!c || !c.ops.length) return;
+  if (!c.label) { var o = c.ops[0]; c.label = (o.k === 'ins' ? 'Add ' : o.k === 'del' ? 'Delete ' : o.k === 'set' ? 'Save defaults' : 'Change ') + (TABLE_NAMES[o.table] || ''); }
+  HIST.undo.push(c); if (HIST.undo.length > 50) HIST.undo.shift(); HIST.redo = []; paintHist();
+}
+async function tracked(fn) { if (HIST.busy) return fn(); HIST.pending++; clearTimeout(HIST.timer); try { return await fn(); } finally { HIST.pending--; histIdle(); } }
+function rawGet(table, col, val) { return req(table + '?select=*&' + col + '=eq.' + encodeURIComponent(val)); }
+function paintHist() {
+  var u = $('bt-undo'), r = $('bt-redo'); if (!u || !r) return;
+  var a = HIST.undo[HIST.undo.length - 1], b = HIST.redo[HIST.redo.length - 1];
+  u.disabled = !a || HIST.busy; r.disabled = !b || HIST.busy;
+  u.title = a ? 'Undo: ' + a.label + '  (Ctrl+Z)' : 'Nothing to undo yet'; r.title = b ? 'Redo: ' + b.label + '  (Ctrl+Y)' : 'Nothing to redo';
+}
+async function ins(table, rows) { return tracked(async function () { var r = await req(table, { method: 'POST', body: rows }); if (undoable(table) && r && r.length) histRec({ k: 'ins', table: table, rows: r.slice() }); return Array.isArray(rows) ? (r || []) : (r && r[0]); }); }
+async function upd(table, col, val, patch) {
+  return tracked(async function () {
+    var before = null; if (undoable(table) && !HIST.busy) { try { before = (await rawGet(table, col, val))[0] || null; } catch (e) {} }
+    var r = await req(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'PATCH', body: patch }), after = r && r[0];
+    if (before && after) histRec({ k: 'upd', table: table, before: before, after: after });
+    return after;
+  });
+}
+async function updWhere(table, query, patch) {              /* change several rows at once (query = PostgREST filters) */
+  return tracked(async function () {
+    var before = await all(table + '?select=*&' + query + '&order=id.asc'), r = await req(table + '?' + query, { method: 'PATCH', body: patch }), A = by(r || [], 'id');
+    before.forEach(function (b) { if (A[b.id]) histRec({ k: 'upd', table: table, before: b, after: A[b.id] }); });
+    return r || [];
+  });
+}
+async function del(table, col, val) {
+  return tracked(async function () {
+    var rows = [], kids = [];
+    if (undoable(table) && !HIST.busy) {                  /* the database also deletes the rows that hang off this one: keep copies so undo can bring them all back */
+      rows = await rawGet(table, col, val);
+      for (var i = 0; i < rows.length; i++) for (var k = 0; k < (KIDS[table] || []).length; k++) { var K = KIDS[table][k], kr = await all(K[0] + '?select=*&' + K[1] + '=eq.' + encodeURIComponent(rows[i][pkOf(table)]) + '&order=id.asc'); if (kr.length) kids.push({ table: K[0], rows: kr }); }
+    }
+    await req(table + '?' + col + '=eq.' + encodeURIComponent(val), { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    if (rows.length) histRec({ k: 'del', table: table, rows: rows, kids: kids });
+  });
+}
+async function upsertMem(body, ignoreDup) {                 /* one membership (merge) or many (only new ones are added) */
+  return tracked(async function () {
+    var before = null; if (!ignoreDup && !HIST.busy) { try { before = (await req('go_memberships?select=*&group_id=eq.' + body.group_id + '&email=eq.' + encodeURIComponent(body.email)))[0] || null; } catch (e) {} }
+    var r = await req('go_memberships?on_conflict=group_id,email', { method: 'POST', body: body, headers: { Prefer: 'resolution=' + (ignoreDup ? 'ignore-duplicates' : 'merge-duplicates') + ',return=representation' } }) || [];
+    if (before && r[0]) histRec({ k: 'upd', table: 'go_memberships', before: before, after: r[0] }); else if (r.length) histRec({ k: 'ins', table: 'go_memberships', rows: r.slice() });
+    return r;
+  });
+}
+function histClean(row) { var o = Object.assign({}, row); delete o.updated_at; delete o.created_at; return o; }
+function histConflict(table, row) { var e = new Error('This ' + (TABLE_NAMES[table] || 'record') + (row && (row.name || row.title || row.display_name) ? ' ("' + (row.name || row.title || row.display_name) + '")' : '') + ' was changed by someone else since.'); e.code = 'CONFLICT'; return e; }
+async function histApply(a, undo) {
+  var ops = undo ? a.ops.slice().reverse() : a.ops, i, j, op, pk, cur;
+  for (i = 0; i < ops.length; i++) {                        /* look before touching anything: never overwrite someone else's newer change */
+    op = ops[i]; pk = pkOf(op.table);
+    if (op.k === 'upd') { var ref = undo ? op.after : op.before; cur = (await rawGet(op.table, pk, ref[pk]))[0]; if (!cur || !hmine(op.table, cur)) throw histConflict(op.table, cur || ref); }
+    else if ((op.k === 'ins' && undo) || (op.k === 'del' && !undo)) for (j = 0; j < op.rows.length; j++) { cur = (await rawGet(op.table, pk, op.rows[j][pk]))[0]; if (cur && !hmine(op.table, cur)) throw histConflict(op.table, cur); }
+  }
+  for (i = 0; i < ops.length; i++) {
+    op = ops[i]; pk = pkOf(op.table);
+    if (op.k === 'set') { S.set = Object.assign({}, DEFAULTS, undo ? op.before : op.after); await wsSet(SET_ID, S.set); }
+    else if (op.k === 'upd') { var want = undo ? op.before : op.after, r = await req(op.table + '?' + pk + '=eq.' + encodeURIComponent(want[pk]), { method: 'PATCH', body: histClean(want) }); if (r && r[0]) { hver(op.table, r[0]); if (undo) op.before = r[0]; else op.after = r[0]; } }
+    else if ((op.k === 'ins' && undo) || (op.k === 'del' && !undo)) { for (j = 0; j < op.rows.length; j++) await req(op.table + '?' + pk + '=eq.' + encodeURIComponent(op.rows[j][pk]), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); }
+    else {                                                   /* put rows back exactly as they were, same ids, then everything that hung off them */
+      for (j = 0; j < op.rows.length; j += 200) { var back = await req(op.table, { method: 'POST', body: op.rows.slice(j, j + 200) }); if (back && back.length === Math.min(200, op.rows.length - j)) Array.prototype.splice.apply(op.rows, [j, back.length].concat(back)); (back || []).forEach(function (x) { hver(op.table, x); }); }
+      for (var k = 0; k < (op.kids || []).length; k++) for (j = 0; j < op.kids[k].rows.length; j += 200) { var kb = await req(op.kids[k].table, { method: 'POST', body: op.kids[k].rows.slice(j, j + 200) }); (kb || []).forEach(function (x) { hver(op.kids[k].table, x); }); }
+    }
+  }
+}
 /* shared "workspace" rows (same access the other tools use) */
 async function wsFetch(path, opt) {
   opt = opt || {}; var h = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' }; if (opt.prefer) h.Prefer = opt.prefer;
@@ -390,6 +479,7 @@ async function wsGet(id) { var r = await wsFetch('workspace?id=eq.' + encodeURIC
 async function wsSet(id, data) { await wsFetch('workspace', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { id: id, data: data, updated_at: new Date().toISOString() } }); }
 function logIt(kind, detail, refs) {                       /* fire and forget: the activity log must never block the work */
   refs = refs || {};
+  if (HIST.cur && !HIST.cur.label && !HIST.busy) HIST.cur.label = (HIST_NAMES[kind] || 'Change') + (detail ? ': ' + String(detail).slice(0, 70) : '');
   var row = { email: S.me || null, kind: kind, detail: String(detail || '').slice(0, 900), group_id: refs.g || null, post_id: refs.p || null, target_id: refs.t || null };
   if (S.log) S.log.unshift(Object.assign({ at: new Date().toISOString() }, row));
   req('go_log', { method: 'POST', body: row, headers: { Prefer: 'return=minimal' } }).catch(function () {});
@@ -691,12 +781,12 @@ function viewOverview() {
 }
 function covTable(rows) {
   return '<table><thead><tr><th>Platform</th><th class="num">Parts</th><th class="num">Searches (90d)</th><th>Groups</th><th>Team joined</th><th>Last post</th><th></th></tr></thead><tbody>'
-    + rows.slice(0, 150).map(function (r) {
+    + rows.slice(0, 1500).map(function (r) {
       var gp = r.gv ? pill('g', r.gv + ' verified') : (r.n > 0 || r.s > 0) ? pill('r', 'None') : pill('x', 'None');
       if (r.gc) gp += ' ' + pill('y', r.gc + ' candidate' + (r.gc > 1 ? 's' : ''));
       return '<tr><td><b>' + esc(r.key) + '</b>' + (r.unmatched ? ' <span class="mu" title="Shoppers searched this, but Fitment has no vehicle for it">(searched, not in Fitment)</span>' : '') + '</td><td class="num">' + (r.n || '<span class="mu">0</span>') + '</td><td class="num">' + (r.s ? num(r.s) : '<span class="mu">0</span>') + '</td><td>' + gp + '</td><td>' + (r.tn ? r.tn + ' ' + (r.tn > 1 ? 'people' : 'person') : '<span class="mu">nobody</span>') + '</td><td class="nw">' + (r.last ? ago(r.last) : '<span class="mu">never</span>') + '</td>'
         + '<td class="act">' + ((r.gv + r.gc) ? '<button class="bt sm" type="button" onclick="GO.filterGroups(\'platform\',' + js(r.key) + ')">View groups</button> ' : '') + '<button class="bt tl sm" type="button" onclick="GO.findOpen(' + js(r.key) + ')">Find groups</button></td></tr>';
-    }).join('') + '</tbody></table>' + (rows.length > 150 ? '<div class="hint" style="padding:8px 12px">Showing the top 150 of ' + rows.length + '. Use the filter to narrow down.</div>' : '');
+    }).join('') + '</tbody></table>' + (rows.length > 1500 ? '<div class="hint" style="padding:8px 12px">Showing the top 1,500 of ' + rows.length + '. Use the filter to narrow down.</div>' : '');
 }
 
 /* ---------------- GROUPS ---------------- */
@@ -738,11 +828,9 @@ function viewGroups() {
   return h;
 }
 function groupsTable(rows) {
-  var f = S.gf;
-  function th(k, l, cls) { return '<th class="sort ' + (cls || '') + '" onclick="GO.sortGroups(\'' + k + '\')">' + l + (f.sort === k ? (f.dir > 0 ? ' &#9650;' : ' &#9660;') : '') + '</th>'; }
   if (!S.groups.length) return '<div class="empty"><b>No groups yet</b>Three ways to start: import the library you already built in FB Group Finder, let Group Ops search for groups that match your Fitment platforms, or add one by hand.</div>';
   if (!rows.length) return '<div class="empty">No groups match these filters.</div>';
-  return '<div class="ov"><table><thead><tr>' + th('name', 'Group') + '<th>Platforms</th>' + th('members', 'Members', 'num') + '<th>Rules</th><th>Team</th>' + th('last', 'Last post') + th('state', 'State') + '<th></th></tr></thead><tbody>'
+  return '<div class="ov"><table><thead><tr><th>Group</th><th>Platforms</th><th class="num">Members</th><th>Rules</th><th>Team</th><th>Last post</th><th>State</th><th></th></tr></thead><tbody>'
     + rows.map(function (g) {
       var lp = lastPosted(g.id);
       return '<tr class="click" onclick="GO.editGroup(\'' + g.id + '\')"><td style="max-width:320px"><b>' + esc(g.name) + '</b>' + (g.priority === 1 ? ' ' + pill('o', 'Priority') : '') + (g.url ? '<div class="mu" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(normUrl(g.url)) + '</div>' : '<div class="mu" style="font-size:13px">no link</div>') + '</td>'
@@ -1109,7 +1197,7 @@ async function setMem(gid, email, status, quiet) {
   var old = S.ix.M[gid + '|' + email], now = new Date().toISOString();
   var row = { group_id: gid, email: email, status: status, last_checked_at: now, updated_by: S.me || null };
   if (status === 'member' && !(old && old.since)) row.since = dayKey(now);
-  var r = await req('go_memberships?on_conflict=group_id,email', { method: 'POST', body: row, headers: { Prefer: 'resolution=merge-duplicates,return=representation' } });
+  var r = await upsertMem(row);
   if (r && r[0]) { S.mems = S.mems.filter(function (m) { return !(m.group_id === gid && m.email === email); }); S.mems.push(r[0]); reindex(); }
   if (!old || old.status !== status) logIt(status === 'banned' || status === 'removed' ? 'ban' : 'member_status', empName(email) + ' in "' + ((S.ix.G[gid] || {}).name || '') + '": ' + (old ? old.status : 'none') + ' -> ' + status, { g: gid });
   if (!quiet) toast(empName(email) + ': ' + memLabel(status).l, status === 'banned' || status === 'removed' ? 'bad' : 'ok', 2000);
@@ -1299,7 +1387,7 @@ GO.importFinderRun = async function (email) {
     if (email) {
       var byKey = by(S.groups.filter(function (g) { return g.url_key; }), 'url_key'), map = { joined: 'member', requested: 'requested', banned: 'banned' }, ms = [];
       I.rows.forEach(function (r) { var g = byKey[r.key]; if (g && map[r.status] && !S.ix.M[g.id + '|' + email]) ms.push({ group_id: g.id, email: email, status: map[r.status], updated_by: S.me || null }); });
-      for (var k = 0; k < ms.length; k += 100) { var gm = await req('go_memberships?on_conflict=group_id,email', { method: 'POST', body: ms.slice(k, k + 100), headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } }); (gm || []).forEach(function (x) { S.mems.push(x); nm++; }); }
+      for (var k = 0; k < ms.length; k += 100) { var gm = await upsertMem(ms.slice(k, k + 100), true); (gm || []).forEach(function (x) { S.mems.push(x); nm++; }); }
       reindex();
     }
     logIt('import', 'FB Group Finder: ' + add.length + ' new, ' + I.topup.length + ' topped up' + (nm ? ', ' + nm + ' memberships for ' + empName(email) : ''));
@@ -1473,7 +1561,7 @@ GO.dupPost = function (id) { GO.openPost(id); var D = S.draft; D.id = null; D.st
 GO.delPost = function (id) {
   var p = S.ix.P[id]; if (!p) return; var ts = S.targets.filter(function (t) { return t.post_id === id; }), hist = ts.filter(function (t) { return t.status !== 'scheduled' && t.status !== 'skipped'; }).length, open = ts.filter(function (t) { return t.status === 'scheduled'; }).length;
   modal('Delete "' + (p.title || 'post') + '"?', hist ? '<p style="margin-top:0">This post has already gone out in <b>' + hist + ' group' + (hist > 1 ? 's' : '') + '</b>. Deleting removes that history from the Tracker and from each group\'s "last post" date.</p><p>If you only want to stop the ' + open + ' that have not gone out yet, cancel the rest instead.</p>' : '<p style="margin-top:0">This removes the post' + (open ? ' and its ' + open + ' scheduled slot' + (open > 1 ? 's' : '') : '') + '.</p>',
-    [{ label: 'Keep it' }].concat(hist && open ? [{ label: 'Cancel the remaining ' + open, cls: 'tl', fn: async function () { try { await req('go_targets?post_id=eq.' + id + '&status=eq.scheduled', { method: 'PATCH', body: { status: 'skipped', updated_by: S.me || null } }); await upd('go_posts', 'id', id, { status: 'cancelled' }); logIt('post_cancel', '"' + p.title + '": ' + open + ' cancelled', { p: id }); await loadCore(); render(); toast('Remaining posts cancelled', 'ok'); } catch (e) { fail(e); } } }] : []).concat([{ label: 'Delete post', cls: 'dg', fn: async function () { try { await del('go_posts', 'id', id); logIt('post_delete', '"' + p.title + '"'); if (S.draft && S.draft.id === id) S.draft = newDraft(); await loadCore(); render(); toast('Post deleted', 'ok'); } catch (e) { fail(e); } } }]));
+    [{ label: 'Keep it' }].concat(hist && open ? [{ label: 'Cancel the remaining ' + open, cls: 'tl', fn: async function () { try { await updWhere('go_targets', 'post_id=eq.' + id + '&status=eq.scheduled', { status: 'skipped', updated_by: S.me || null }); await upd('go_posts', 'id', id, { status: 'cancelled' }); logIt('post_cancel', '"' + p.title + '": ' + open + ' cancelled', { p: id }); await loadCore(); render(); toast('Remaining posts cancelled', 'ok'); } catch (e) { fail(e); } } }] : []).concat([{ label: 'Delete post', cls: 'dg', fn: async function () { try { await del('go_posts', 'id', id); logIt('post_delete', '"' + p.title + '"'); if (S.draft && S.draft.id === id) S.draft = newDraft(); await loadCore(); render(); toast('Post deleted', 'ok'); } catch (e) { fail(e); } } }]));
 };
 GO.aiCaption = async function () {
   var D = S.draft, kl = (KINDS.filter(function (k) { return k.k === D.kind; })[0] || {}).l;
@@ -1539,8 +1627,8 @@ async function postedSave(id, status) {
   try {
     var p = { status: status, posted_at: now, post_url: url }; if (status === 'live') { p.approved_at = now; if (!needsComment(t)) p.status = 'live'; }
     await patchTarget(id, p, 'posted', tDesc(t) + (status === 'live' ? ' - live' : ' - awaiting approval'));
-    if (t.email && S.ix.E[t.email]) setMem(t.group_id, t.email, 'member', true).catch(function () {});      /* they could post, so they are in */
-    if (g && g.approval_required === 'unknown') upd('go_groups', 'id', g.id, { approval_required: status === 'live' ? 'no' : 'yes' }).then(function (r) { if (r) { replaceIn(S.groups, r); reindex(); } }).catch(function () {});   /* learn the rule */
+    if (t.email && S.ix.E[t.email]) { try { await setMem(t.group_id, t.email, 'member', true); } catch (e1) {} }      /* they could post, so they are in */
+    if (g && g.approval_required === 'unknown') { try { var lr = await upd('go_groups', 'id', g.id, { approval_required: status === 'live' ? 'no' : 'yes' }); if (lr) { replaceIn(S.groups, lr); reindex(); } } catch (e2) {} }   /* learn the rule */
     render(); toast(status === 'live' ? (needsComment(tGet(id)) ? 'Live. Now add the link comment.' : 'Marked live') : 'Marked as waiting for approval', 'ok', 3500);
   } catch (e) { fail(e); }
 }
@@ -1616,10 +1704,27 @@ GO.quickEmp = async function (email) {
   try { var r = await ins('go_employees', { email: em, display_name: tm.display_name || em.split('@')[0] }); if (r) replaceIn(S.emps, r, 'email'); reindex(); logIt('employee_add', em); render(); toast('Added ' + empName(em), 'ok'); } catch (e) { fail(e); }
 };
 GO.saveSet = async function () {
-  var s = S.set; s.default_time = val('st-time') || '18:30'; s.stagger_min = Math.max(0, parseInt(val('st-stag'), 10) || 0); s.emp_gap_min = Math.max(0, parseInt(val('st-gap'), 10) || 0); s.check_days = Math.max(1, parseInt(val('st-chk'), 10) || 14); s.pending_nudge_hours = Math.max(1, parseInt(val('st-nudge'), 10) || 24);
+  var s = S.set, before = JSON.parse(JSON.stringify(S.set)); s.default_time = val('st-time') || '18:30'; s.stagger_min = Math.max(0, parseInt(val('st-stag'), 10) || 0); s.emp_gap_min = Math.max(0, parseInt(val('st-gap'), 10) || 0); s.check_days = Math.max(1, parseInt(val('st-chk'), 10) || 14); s.pending_nudge_hours = Math.max(1, parseInt(val('st-nudge'), 10) || 24);
   s.comment_tpl = $('st-com').value.trim(); s.utm_source = val('st-src') || 'facebook'; s.utm_medium = val('st-med') || 'group';
-  await saveSettings(); render(); toast('Defaults saved', 'ok');
+  await saveSettings(); histRec({ k: 'set', before: before, after: JSON.parse(JSON.stringify(S.set)) }); HIST.cur.label = 'Save defaults'; histIdle(); render(); toast('Defaults saved', 'ok');
 };
+async function histRun(undo) {
+  if (HIST.busy) return; if (HIST.pending) { toast('Still saving - try again in a moment'); return; }
+  histClose();                                             /* a change made a split second ago becomes its own step first */
+  var from = undo ? HIST.undo : HIST.redo, to = undo ? HIST.redo : HIST.undo, a = from.pop();
+  if (!a) { toast(undo ? 'Nothing to undo' : 'Nothing to redo'); return; }
+  HIST.busy = true; paintHist(); var ok = false, msg = '';
+  try { await histApply(a, undo); ok = true; to.push(a); }
+  catch (e) { msg = e.code === 'CONFLICT' ? (undo ? 'Not undone. ' : 'Not redone. ') + e.message + ' Nothing was changed, and this step was taken out of the history.' : (undo ? 'Undo' : 'Redo') + ' stopped part-way: ' + (e.message || e) + '. The screen now shows what is actually saved.'; }
+  HIST.busy = false;
+  if (ok) logIt(undo ? 'undo_step' : 'redo_step', a.label);
+  try { await loadCore(); } catch (e2) {}
+  if (S.draft && S.draft.id && !S.ix.P[S.draft.id]) { S.draft.id = null; S.draft.status = 'draft'; S.draft.locked = {}; }   /* the post it was editing no longer exists: keep the words as a new draft */
+  render(); paintHist();
+  toast(ok ? (undo ? 'Undone: ' : 'Redone: ') + a.label : msg, ok ? 'ok' : 'bad', ok ? 3500 : 9000);
+}
+GO.undo = function () { return histRun(true); };
+GO.redo = function () { return histRun(false); };
 GO.loadLog = async function () { try { S.log = await req('go_log?select=*&order=at.desc&limit=300'); render(); } catch (e) { fail(e, 'Could not load the log'); } };
 
 /* ---------------- start ---------------- */
@@ -1627,7 +1732,13 @@ GO.loadLog = async function () { try { S.log = await req('go_log?select=*&order=
   function start() {
     render();
     try { if (window.parent !== window) window.parent.postMessage({ type: 'tgk-tool-ready' }, '*'); } catch (e) {}
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if ($('modal').classList.contains('on')) closeModal(); else closeDrawer(); } });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { if ($('modal').classList.contains('on')) closeModal(); else closeDrawer(); return; }
+      var t = e.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);          /* in a text box Ctrl+Z stays the browser's own typing undo */
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || typing || busy()) return; var k = String(e.key).toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); GO.undo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); GO.redo(); }
+    });
+    paintHist();
     (async function () {
       await GO.refresh(false);
       await Promise.all([loadSettings(), loadTeam()]);
@@ -1742,6 +1853,73 @@ async function checkFinderLeft() {
     S.finderLeft = n;
   } catch (e) { S.finderLeft = 0; }
 }
+
+/* ====================================================================================================
+   SORTING - every table sorts on any column. Click a heading: A-Z / low-high, click again to reverse.
+   Works on what is on the screen, so it needs nothing from each table: numbers, money, dates, "3 days ago", pick-lists and
+   tick boxes are all understood. Blank and unknown values always sink to the bottom. The choice is remembered per table
+   until the page is reloaded.
+   ==================================================================================================== */
+var SORT = { 'Group library': { c: 0, d: 1 } }, _sortObs = null;
+var SORT_EMPTY = /^(|\?|-|never|nobody|none|not linked|no link|no cap|not selected|\(untitled\)|no groups)$/i;
+function sortKeyOf(tbl) { var cd = tbl.closest('.cd'), ch = cd && cd.querySelector('.ch'), n = ch && ch.firstChild; return String((n && n.textContent) || (ch && ch.textContent) || 'table').trim().slice(0, 40) + (tbl.className ? '|' + tbl.className : ''); }
+function sortCell(td) {
+  if (!td) return '';
+  if (td.hasAttribute('data-s')) return td.getAttribute('data-s');
+  var el = td.querySelector('select, input');
+  if (el) { if (el.tagName === 'SELECT') return el.value ? (el.options[el.selectedIndex] || {}).text || '' : ''; if (el.type === 'checkbox') return el.checked ? '1' : '0'; return el.value || ''; }
+  var av = td.querySelectorAll('.av'); if (av.length) return String(td.querySelectorAll('.av.member').length * 100 + av.length);     /* Team: most members first */
+  var b = td.querySelector('b'); if (b && td.firstElementChild === b && td.childElementCount > 1 && !/^\d/.test(b.textContent)) return b.textContent;   /* name cells: sort by the name, not the small print under it */
+  return td.textContent;
+}
+function sortNum(t) {
+  t = String(t).trim(); var m;
+  if ((m = t.match(/^(in )?(\d+) (min|hr|days?)( ago)?/))) { var mins = +m[2] * (m[3] === 'min' ? 1 : m[3] === 'hr' ? 60 : 1440); return m[1] ? mins : -mins; }
+  if ((m = t.match(/^[A-Z][a-z]{2} (\d{1,2})\/(\d{1,2}) (\d{1,2}):(\d{2}) (AM|PM)/))) return +m[1] * 1e6 + +m[2] * 1e4 + ((+m[3] % 12) + (m[5] === 'PM' ? 12 : 0)) * 100 + +m[4];
+  if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})\b/))) return +m[3] * 1e4 + +m[1] * 100 + +m[2];
+  if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/))) return +m[1] * 1e8 + +m[2] * 1e6 + +m[3] * 1e4 + (+m[4] || 0) * 100 + (+m[5] || 0);
+  if ((m = t.replace(/^[~$]\s*/, '').match(/^-?\d[\d,]*(\.\d+)?/))) return parseFloat(m[0].replace(/,/g, ''));
+  return null;
+}
+function sortTable(tbl) {
+  var st = SORT[sortKeyOf(tbl)], body = tbl.tBodies[0]; if (!st || !body || body.rows.length < 2) return;
+  var rows = Array.prototype.slice.call(body.rows), vals = rows.map(function (r, i) { var t = String(sortCell(r.cells[st.c])).replace(/\s+/g, ' ').trim(); return { r: r, i: i, t: t.toLowerCase(), e: SORT_EMPTY.test(t), n: sortNum(t) }; });
+  var full = vals.filter(function (v) { return !v.e; }), numeric = full.length && full.filter(function (v) { return v.n != null; }).length >= full.length * 0.7;
+  vals.sort(function (a, b) {
+    if (a.e !== b.e) return a.e ? 1 : -1;                   /* blanks last, both directions */
+    var c; if (numeric) { c = (a.n == null ? -Infinity : a.n) - (b.n == null ? -Infinity : b.n); if (isNaN(c)) c = 0; } else c = a.t < b.t ? -1 : a.t > b.t ? 1 : 0;
+    return (c * st.d) || (a.i - b.i);
+  });
+  var frag = document.createDocumentFragment(); vals.forEach(function (v) { frag.appendChild(v.r); }); body.appendChild(frag);
+}
+function applySorts() {
+  var view = $('view'); if (!view) return;
+  if (_sortObs) _sortObs.disconnect();
+  view.querySelectorAll('table').forEach(function (tbl) {
+    var head = tbl.tHead && tbl.tHead.rows[0]; if (!head) return; var st = SORT[sortKeyOf(tbl)];
+    Array.prototype.forEach.call(head.cells, function (th, i) {
+      var si = th.querySelector('.si'); if (!si && !th.textContent.trim()) return;       /* button columns have no heading and do not sort */
+      if (!si) { th.classList.add('sort'); th.tabIndex = 0; th.setAttribute('role', 'button'); si = document.createElement('span'); si.className = 'si'; si.setAttribute('aria-hidden', 'true'); th.appendChild(si); }
+      var on = st && st.c === i; th.classList.toggle('on', !!on); si.innerHTML = on ? (st.d > 0 ? '&#9650;' : '&#9660;') : '&#8693;';
+      th.setAttribute('aria-sort', on ? (st.d > 0 ? 'ascending' : 'descending') : 'none'); if (!th.title) th.title = 'Click to sort';
+    });
+    sortTable(tbl);
+  });
+  if (_sortObs) _sortObs.observe(view, { childList: true, subtree: true });
+}
+(function () {
+  function pick(ev) {
+    var th = ev.target.closest && ev.target.closest('#view th.sort'); if (!th) return; if (ev.type === 'keydown') { if (ev.key !== 'Enter' && ev.key !== ' ') return; ev.preventDefault(); }
+    var tbl = th.closest('table'), k = sortKeyOf(tbl), i = th.cellIndex, st = SORT[k];
+    SORT[k] = (st && st.c === i) ? { c: i, d: -st.d } : { c: i, d: 1 }; applySorts();
+  }
+  function start() {
+    var view = $('view'); document.addEventListener('click', pick); document.addEventListener('keydown', pick);
+    var q = false; _sortObs = new MutationObserver(function () { if (q) return; q = true; Promise.resolve().then(function () { q = false; applySorts(); }); });   /* any re-draw of any table gets its sort back */
+    _sortObs.observe(view, { childList: true, subtree: true }); applySorts();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
 </script>
 </body>
 </html>
