@@ -169,6 +169,19 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.5}
 .mb{background:var(--bg-solid);border-radius:2px;border:1px solid var(--bd);width:min(660px,100%);max-height:90vh;display:flex;flex-direction:column}
 .mb.wide{width:min(960px,100%)}
 .mb .db{padding:16px}
+#mp{position:fixed;z-index:70;display:none;flex-direction:column;background:var(--bg-solid);border:1px solid var(--ink);border-radius:2px;box-shadow:0 10px 30px rgba(0,0,0,.28);font-size:14.5px}
+#mp.on{display:flex}
+.mp-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 9px;border-bottom:2px solid var(--teal);background:var(--th);font-size:13px;color:var(--tx2)}
+.mp-h b{color:var(--tx)}
+.mp-l{overflow:auto;flex:1;min-height:0}
+.mp-r{display:flex;align-items:center;gap:9px;padding:6px 10px;cursor:pointer;border-top:1px solid var(--bd)}
+.mp-r:first-child{border-top:0}
+.mp-r:hover,.mp-r:focus-within{background:var(--teal-bg)}
+.mp-r input{width:17px;height:17px;flex:none;accent-color:#0b7f77;cursor:pointer}
+.mp-r span{flex:1;min-width:0;font-weight:600}
+.mp-r.on span{color:var(--teal-d)}
+.mp-r small{color:var(--tx3);font-size:12.5px;white-space:nowrap}
+.mp-f{padding:6px 10px;border-top:1px solid var(--bd);font-size:12.5px;color:var(--tx3)}
 #toast{position:fixed;left:24px;bottom:20px;z-index:60;display:flex;flex-direction:column;gap:6px;align-items:flex-start;pointer-events:none}
 .tst{background:#22272b;color:#fff;padding:9px 14px;border-radius:2px;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:80vw;border-left:4px solid var(--bd2)}
 .tst.ok{border-left-color:var(--teal)}.tst.bad{border-left-color:#ef4444}
@@ -200,6 +213,7 @@ pre.sql{margin:0;padding:12px;background:#14171a;color:#d1fae5;border-radius:2px
 <div id="shade" onclick="GO.closeDrawer()"></div>
 <aside id="drawer" aria-label="Details"></aside>
 <div id="modal" role="dialog" aria-modal="true"></div>
+<div id="mp" role="listbox" aria-multiselectable="true" aria-label="Pick one or more"></div>
 <div id="toast" aria-live="polite"></div>
 <script>
 /* ====================================================================================================
@@ -215,7 +229,7 @@ pre.sql{margin:0;padding:12px;background:#14171a;color:#d1fae5;border-radius:2px
               workspace rows tgk_social_post_* (Social Publisher)                    - read only (reuse captions)
               anthropic-proxy edge function         - AI wording + web-search group discovery
    ==================================================================================================== */
-var TGK_GROUPOPS_VERSION = 'v1.5';   /* v1.5: Undo / Redo for every saved change (header buttons, Ctrl+Z / Ctrl+Y); every table column sorts on click. v1.4: setup SQL adds go_groups.alt_keys for the browser helper (TGK Group Ops Helper v0.1); no change to how the tool works. v1.3: Results tab (orders per group / person / post from Shopify); Group Finder folded in (deep link #find, leftover check, tags + last-posted carried over). v1.2: same website skin as the other Command Center tools (Saira, plates, slanted chips, TGK badge); tables fit their cards, no scroll boxes inside cards. v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
+var TGK_GROUPOPS_VERSION = 'v1.6';   /* v1.6: platform boxes open a checkbox list as you type - tick several matches at once (group form, post planner, group finder). Group panel: Team box at the top to add any employee to the group and change or remove their status. v1.5: Undo / Redo for every saved change (header buttons, Ctrl+Z / Ctrl+Y); every table column sorts on click. v1.4: setup SQL adds go_groups.alt_keys for the browser helper (TGK Group Ops Helper v0.1); no change to how the tool works. v1.3: Results tab (orders per group / person / post from Shopify); Group Finder folded in (deep link #find, leftover check, tags + last-posted carried over). v1.2: same website skin as the other Command Center tools (Saira, plates, slanted chips, TGK badge); tables fit their cards, no scroll boxes inside cards. v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
 var SB_URL = 'https://piamamighqiielfztgic.supabase.co';
 var SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';
 var GO_TRUST = /^https:\/\/([a-z0-9-]+\.)*tgkmotorsport\.com$|^https:\/\/tgkcommand\.github\.io$/i;
@@ -307,13 +321,13 @@ function modal(title, html, btns, wide) {
   if (!btns || !btns.length) f.remove();
   m.classList.add('on');
 }
-function closeModal() { $('modal').classList.remove('on'); $('modal').innerHTML = ''; }
+function closeModal() { if (typeof mpClose === 'function' && MP.id) mpClose(); $('modal').classList.remove('on'); $('modal').innerHTML = ''; }
 function confirmBox(title, html, okLabel, fn, cls) { modal(title, html, [{ label: 'Cancel' }, { label: okLabel, cls: cls || 'p', fn: fn }]); }
 function openDrawer(title, body, foot) {
   $('drawer').innerHTML = '<div class="dh"><span>' + esc(title) + '</span><span class="sp"></span><button class="bt sm" type="button" onclick="GO.closeDrawer()">Close</button></div><div class="db">' + body + '</div>' + (foot ? '<div class="df">' + foot + '</div>' : '');
   $('drawer').classList.add('on'); $('shade').classList.add('on');
 }
-function closeDrawer() { $('drawer').classList.remove('on'); $('shade').classList.remove('on'); }
+function closeDrawer() { if (typeof mpClose === 'function' && MP.id) mpClose(); $('drawer').classList.remove('on'); $('shade').classList.remove('on'); }
 function busy() { return $('modal').classList.contains('on') || $('drawer').classList.contains('on'); }
 
 /* ---------------- sign-in hand-off (same as Fitment) ---------------- */
@@ -838,20 +852,40 @@ function groupsTable(rows) {
         + '<td class="act" onclick="event.stopPropagation()">' + (g.url ? '<a class="bt sm" href="' + href(g.url) + '" target="_blank" rel="noopener">Open</a> ' : '') + (g.state === 'candidate' ? '<button class="bt tl sm" type="button" onclick="GO.verifyGroup(\'' + g.id + '\')">Verify</button>' : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
 }
+function gfTeamHtml(g) {                                  /* who from TGK is in this group: add anyone, change or remove their status. Saves straight away. */
+  var h = '<span class="lb">Team in this group</span>';
+  if (!g.id) return h + '<div class="hint" style="margin:0">Save the group first, then add the team here.</div>';
+  var here = S.emps.filter(function (e) { return mem(g.id, e.email) !== 'none'; }), rest = S.emps.filter(function (e) { return mem(g.id, e.email) === 'none'; }), known = {};
+  S.emps.forEach(function (e) { known[e.email] = 1; });
+  var fresh = S.team.filter(function (t) { return t.email && !known[String(t.email).toLowerCase()]; });
+  h += here.length ? '<table style="margin-bottom:8px"><thead><tr><th>Employee</th><th>Status</th><th>Checked</th><th></th></tr></thead><tbody>' + here.map(function (e) {
+    var m = S.ix.M[g.id + '|' + e.email];
+    return '<tr><td><b>' + esc(empName(e.email)) + '</b>' + (e.active ? '' : ' <span class="mu">(posting off)</span>') + '</td><td><select class="in sm" aria-label="Status for ' + esc(empName(e.email)) + '" onchange="GO.gfTeamSet(\'' + g.id + '\',' + js(e.email) + ',this.value)">' + opts(MEM.filter(function (x) { return x.k !== 'none'; }), m.status) + '</select></td><td class="mu nw">' + (m.last_checked_at ? ago(m.last_checked_at) : 'never') + '</td>'
+      + '<td class="act"><button class="bt sm dg" type="button" title="Take ' + esc(empName(e.email)) + ' off this group" onclick="GO.gfTeamSet(\'' + g.id + '\',' + js(e.email) + ',\'none\')">Remove</button></td></tr>';
+  }).join('') + '</tbody></table>' : '<div class="hint" style="margin:0 0 8px">Nobody from TGK is on this group yet.</div>';
+  if (rest.length || fresh.length) h += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="in sm" id="gt-emp" aria-label="Employee to add" style="flex:2 1 150px">' + opt('', 'Add a team member...', '')
+    + rest.map(function (e) { return opt(e.email, empName(e.email) + (e.active ? '' : ' (posting off)'), ''); }).join('')
+    + (fresh.length ? '<optgroup label="Not in Group Ops yet - adds them too">' + fresh.map(function (t) { return opt('new:' + String(t.email).toLowerCase(), t.display_name || t.email, ''); }).join('') + '</optgroup>' : '')
+    + '</select><select class="in sm" id="gt-st" aria-label="Their status" style="flex:1 1 120px">' + opts(MEM.filter(function (x) { return x.k !== 'none'; }), 'member') + '</select><button class="bt sm tl" type="button" onclick="GO.gfTeamAdd(\'' + g.id + '\')">Add</button></div>';
+  else if (!S.emps.length) h += '<div class="hint" style="margin:0">No employees yet. Add them in Settings.</div>';
+  else h += '<div class="hint" style="margin:0">Everyone on the team is listed above.</div>';
+  return h;
+}
 function groupForm(g) {
   var isNew = !g.id, pd = g.promo_days || [];
   var ps = allPlatforms(), mk = allMakes();
   var h = '<div class="fld"><label class="lb" for="gf-name">Group name</label><input class="in" id="gf-name" value="' + esc(g.name || '') + '"/></div>'
     + '<div class="fld"><label class="lb" for="gf-url">Facebook link</label><input class="in" id="gf-url" placeholder="https://www.facebook.com/groups/..." value="' + esc(g.url || '') + '"/>' + (g.url ? '<div class="hint"><a href="' + href(g.url) + '" target="_blank" rel="noopener">Open the group in a new tab</a></div>' : '') + '</div>'
+    + '<div class="fld" id="gf-team" style="border:1px solid var(--bd);border-left:4px solid var(--teal);padding:10px 12px;background:var(--bg2)">' + gfTeamHtml(g) + '</div>'
     + '<div class="fr"><div class="fld"><label class="lb" for="gf-members">Members</label><input class="in" id="gf-members" type="number" min="0" value="' + esc(g.members == null ? '' : g.members) + '"/></div>'
     + '<div class="fld"><label class="lb" for="gf-privacy">Privacy</label><select class="in" id="gf-privacy">' + opts([{ k: 'public', l: 'Public' }, { k: 'private', l: 'Private' }], g.privacy || '', 'Unknown') + '</select></div>'
     + '<div class="fld"><label class="lb" for="gf-state">State</label><select class="in" id="gf-state">' + opts([{ k: 'candidate', l: 'Candidate (not checked)' }, { k: 'verified', l: 'Verified (real + active)' }, { k: 'dead', l: 'Dead / gone' }], g.state || 'candidate') + '</select></div>'
     + '<div class="fld"><label class="lb" for="gf-priority">Priority</label><select class="in" id="gf-priority">' + opts([{ k: '1', l: 'High' }, { k: '2', l: 'Normal' }, { k: '3', l: 'Low' }], String(g.priority || 2)) + '</select></div></div>'
     + '<div class="fld"><label class="lb">Fitment platforms this group is about</label><div class="chips" id="gf-plats"></div>'
-    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="gf-plat-add" list="gf-plat-list" placeholder="Type or pick a platform, e.g. Audi B8"/><datalist id="gf-plat-list">' + ps.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.gfAdd(\'plat\')">Add</button></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="gf-plat-add" data-mp="gfplat" autocomplete="off" placeholder="Type a chassis or make, then tick every one that applies"/><datalist id="gf-plat-list">' + ps.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.gfAdd(\'plat\')">Add</button></div>'
     + '<div class="hint">These are the same platform names Fitment uses, so posts for a product find the right groups.</div></div>'
     + '<div class="fld"><label class="lb">Or: a make-wide group (all platforms of a make)</label><div class="chips" id="gf-makes"></div>'
-    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="gf-make-add" list="gf-make-list" placeholder="e.g. Audi"/><datalist id="gf-make-list">' + mk.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.gfAdd(\'make\')">Add</button></div></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="gf-make-add" data-mp="gfmake" autocomplete="off" placeholder="e.g. Audi"/><datalist id="gf-make-list">' + mk.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.gfAdd(\'make\')">Add</button></div></div>'
     + '<div class="step" style="margin:18px 0 10px"><i>R</i>Group rules</div>'
     + '<div class="fr"><div class="fld"><label class="lb" for="gf-vendors">Vendor / promo posts</label><select class="in" id="gf-vendors">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'yes', l: 'Allowed' }, { k: 'no', l: 'Not allowed' }], g.vendors_allowed || 'unknown') + '</select></div>'
     + '<div class="fld"><label class="lb" for="gf-approval">Admin approves posts</label><select class="in" id="gf-approval">' + opts([{ k: 'unknown', l: 'Unknown' }, { k: 'yes', l: 'Yes - posts wait for approval' }, { k: 'no', l: 'No - posts go live' }], g.approval_required || 'unknown') + '</select></div>'
@@ -863,12 +897,6 @@ function groupForm(g) {
     + '<div style="margin-top:6px"><button class="bt sm" type="button" onclick="GO.readRules()">Read the pasted rules with AI and fill in the boxes above</button></div></div>'
     + '<div class="fld"><label class="lb" for="gf-notes">Notes</label><textarea class="in" id="gf-notes" style="min-height:60px">' + esc(g.notes || '') + '</textarea></div>';
   if (!isNew) {
-    h += '<div class="step" style="margin:18px 0 10px"><i>T</i>Team in this group</div>';
-    if (!S.emps.length) h += '<div class="hint">Add employees in Settings first.</div>';
-    else h += '<table><thead><tr><th>Employee</th><th>Status</th><th>Last checked</th></tr></thead><tbody>' + S.emps.filter(function (e) { return e.active || mem(g.id, e.email) !== 'none'; }).map(function (e) {
-      var m = S.ix.M[g.id + '|' + e.email];
-      return '<tr><td>' + esc(empName(e.email)) + '</td><td><select class="in sm" onchange="GO.setMem(\'' + g.id + '\',' + js(e.email) + ',this.value)">' + opts(MEM, m ? m.status : 'none') + '</select></td><td class="mu nw">' + (m && m.last_checked_at ? ago(m.last_checked_at) : 'never') + '</td></tr>';
-    }).join('') + '</tbody></table>';
     var tg = groupTargets(g.id).slice().sort(function (a, b) { return String(b.scheduled_at || '').localeCompare(String(a.scheduled_at || '')); }).slice(0, 8);
     h += '<div class="step" style="margin:18px 0 10px"><i>H</i>Recent posts here</div>' + (tg.length ? tg.map(function (t) { var p = S.ix.P[t.post_id] || {}, si = stageInfo(stage(t)); return '<div class="row" style="padding:7px 0">' + pill(si.c, si.l) + '<div class="t"><b>' + esc(p.title || '(post)') + '</b><span>' + esc(empName(t.email)) + ' - ' + fmtDT(t.posted_at || t.scheduled_at) + '</span></div></div>'; }).join('') : '<div class="hint">Nothing posted here yet.</div>');
     h += '<div class="hint" style="margin-top:14px">Source: ' + esc(g.source || 'manual') + (g.created_by ? ' - added by ' + esc(g.created_by) : '') + ' ' + fmtD(g.created_at) + (g.verified_at ? ' - verified by ' + esc(g.verified_by || '?') + ' ' + fmtD(g.verified_at) : '') + '</div>';
@@ -908,7 +936,7 @@ function viewPlanner() {
     + '<datalist id="pl-prod-list">' + F.products.slice(0, 3000).map(function (p) { return '<option value="' + esc((p.title || p.handle) + (p.sku ? ' [' + p.sku + ']' : '')) + '">'; }).join('') + '</datalist>'
     + '<div class="hint">Picking a product fills in the platforms it fits and its store link. Leave empty for a general update and pick platforms yourself.</div></div>'
     + '<div class="fld"><label class="lb">Platforms</label><div class="chips">' + (D.platforms.length ? D.platforms.map(function (k) { return '<span class="chip">' + esc(k) + '<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.dPlat(' + js(k) + ',0)">&times;</button></span>'; }).join('') : '<span class="mu">none picked</span>') + '</div>'
-    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="pl-plat-add" list="pl-plat-list" placeholder="Add a platform"/><datalist id="pl-plat-list">' + allPlatforms().map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.dPlat(document.getElementById(\'pl-plat-add\').value,1)">Add</button></div>'
+    + '<div style="display:flex;gap:6px;margin-top:6px"><input class="in" id="pl-plat-add" data-mp="plplat" autocomplete="off" placeholder="Type a chassis or make, then tick every one that applies"/><datalist id="pl-plat-list">' + allPlatforms().map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="bt sm" type="button" onclick="GO.dPlat(document.getElementById(\'pl-plat-add\').value,1)">Add</button></div>'
     + '<div style="margin-top:8px;display:flex;gap:16px;flex-wrap:wrap"><label class="chk"><input type="checkbox"' + (D.wide ? ' checked' : '') + ' onchange="GO.dset(\'wide\',this.checked)"/> Include make-wide groups</label><label class="chk"><input type="checkbox"' + (D.showAll ? ' checked' : '') + ' onchange="GO.dset(\'showAll\',this.checked)"/> Show every group</label></div></div>'
     + '</div></div>';
   h += '<div class="cd half"><div class="ch"><span class="step"><i>3</i>Wording, link and comment</span></div><div class="pd">'
@@ -1203,6 +1231,19 @@ async function setMem(gid, email, status, quiet) {
   if (!quiet) toast(empName(email) + ': ' + memLabel(status).l, status === 'banned' || status === 'removed' ? 'bad' : 'ok', 2000);
 }
 GO.setMem = function (gid, email, status) { setMem(gid, email, status).then(render).catch(fail); };
+function gfTeamPaint(gid) { var el = $('gf-team'), g = S.ix.G[gid]; if (el && g && GF && GF.id === gid) el.innerHTML = gfTeamHtml(g); render(); }   /* only the team box: anything typed elsewhere in the form is left alone */
+GO.gfTeamSet = async function (gid, email, status) { try { await setMem(gid, email, status); } catch (e) { fail(e); } gfTeamPaint(gid); };
+GO.gfTeamAdd = async function (gid) {
+  var v = val('gt-emp'), st = val('gt-st') || 'member'; if (!v) { toast('Choose who to add', 'bad'); if ($('gt-emp')) $('gt-emp').focus(); return; }
+  try {
+    if (v.indexOf('new:') === 0) {                         /* someone on the TGK team list who is not a Group Ops employee yet: add them, then put them on the group (one undo step) */
+      v = v.slice(4); var tm = S.team.filter(function (t) { return String(t.email).toLowerCase() === v; })[0] || {};
+      var r = await ins('go_employees', { email: v, display_name: tm.display_name || v.split('@')[0] }); if (r) replaceIn(S.emps, r, 'email'); reindex(); logIt('employee_add', v);
+    }
+    await setMem(gid, v, st);
+  } catch (e) { fail(e); }
+  gfTeamPaint(gid);
+};
 GO.checkMem = function (gid, email, status) { setMem(gid, email, status).then(render).catch(fail); };
 GO.memMenu = function (gid, email) {
   var g = S.ix.G[gid], m = S.ix.M[gid + '|' + email], cur = m ? m.status : 'none';
@@ -1250,7 +1291,7 @@ function findMatchHtml() {
     + FIND.plats.map(function (k) { return '<span class="chip">' + esc(k) + '<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.findLink(\'plat\',' + js(k) + ',0)">&times;</button></span>'; }).join('')
     + FIND.makes.map(function (k) { return '<span class="chip">' + esc(k) + ' (all)<button type="button" aria-label="Remove ' + esc(k) + '" onclick="GO.findLink(\'make\',' + js(k) + ',0)">&times;</button></span>'; }).join('')
     + ((FIND.plats.length + FIND.makes.length) ? '' : '<span class="mu">nothing yet - they will be added unlinked and you can link them later</span>') + '</div>'
-    + '<div style="display:flex;gap:6px;margin-top:6px;max-width:420px"><input class="in sm" style="flex:1" id="fd-link" list="fd-link-list" placeholder="Add a platform by hand" onkeydown="if(event.key===\'Enter\'){event.preventDefault();GO.findLink(\'plat\',this.value,1)}"/><button class="bt sm" type="button" onclick="GO.findLink(\'plat\',document.getElementById(\'fd-link\').value,1)">Add</button></div>';
+    + '<div style="display:flex;gap:6px;margin-top:6px;max-width:420px"><input class="in sm" style="flex:1" id="fd-link" data-mp="fdlink" autocomplete="off" placeholder="Type a chassis, tick the ones to link"/><button class="bt sm" type="button" onclick="GO.findLink(\'plat\',document.getElementById(\'fd-link\').value,1)">Add</button></div>';
   return h;
 }
 function findBody() {
@@ -1917,6 +1958,84 @@ function applySorts() {
     var view = $('view'); document.addEventListener('click', pick); document.addEventListener('keydown', pick);
     var q = false; _sortObs = new MutationObserver(function () { if (q) return; q = true; Promise.resolve().then(function () { q = false; applySorts(); }); });   /* any re-draw of any table gets its sort back */
     _sortObs.observe(view, { childList: true, subtree: true }); applySorts();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* ====================================================================================================
+   PICK SEVERAL AT ONCE - any text box marked data-mp opens a checkbox list under it as you type.
+   Ticking a line adds it straight away and the list stays open, so "b8" then three ticks adds three platforms.
+   Lines already added show ticked; unticking removes them. Anything not in the list can still be typed and added with Enter.
+   One floating list is shared by every such box. Some boxes are re-drawn when their value changes, so the list always finds
+   its box again by id instead of holding on to the element.
+   ==================================================================================================== */
+var MP = { id: '', key: '', q: '', shown: [], used: false };
+function mpList(key) { return key === 'gfmake' ? allMakes() : allPlatforms(); }
+function mpArr(key) { return key === 'gfplat' ? GF.plats : key === 'gfmake' ? GF.makes : key === 'plplat' ? S.draft.platforms : FIND.plats; }
+function mpSet(key, k, on) { var a = mpArr(key), i = a.indexOf(k); if (on && i < 0) a.push(k); else if (!on && i >= 0) a.splice(i, 1); }
+function mpPaint(key) {                                     /* show the change where that box shows its picks */
+  if (key === 'gfplat' || key === 'gfmake') gfPaint();
+  else if (key === 'plplat') render();
+  else { FIND.manual = true; var el = $('fd-match'); if (el) el.innerHTML = findMatchHtml(); }
+  var box = $(MP.id); if (box && box.value !== MP.q) box.value = MP.q;      /* a re-drawn box gets its typed text back */
+}
+function mpHints() {
+  var n = {}; S.groups.forEach(function (g) { if (g.state !== 'dead') (g.platforms || []).forEach(function (k) { n[k] = (n[k] || 0) + 1; }); });
+  return function (k) { var P = S.fit.plat[k], a = []; if (P && P.n) a.push(P.n + ' part' + (P.n > 1 ? 's' : '')); if (P && P.s) a.push(num(P.s) + ' searches'); if (n[k]) a.push(n[k] + ' group' + (n[k] > 1 ? 's' : '')); return a.join(' - '); };
+}
+function mpPlace() {
+  var box = $(MP.id), el = $('mp'); if (!box || !el.classList.contains('on')) return;
+  var r = box.getBoundingClientRect(), vh = window.innerHeight, below = vh - r.bottom - 10, above = r.top - 10, up = below < 190 && above > below;
+  var w = Math.min(Math.max(r.width, 380), window.innerWidth - 16), left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  el.style.width = w + 'px'; el.style.left = left + 'px'; el.style.maxHeight = Math.max(140, Math.min(360, up ? above : below)) + 'px';
+  if (up) { el.style.top = ''; el.style.bottom = (vh - r.top + 3) + 'px'; } else { el.style.bottom = ''; el.style.top = (r.bottom + 3) + 'px'; }
+}
+function mpDraw() {
+  var el = $('mp'), box = $(MP.id); if (!box) return mpClose();
+  var q = MP.q.toLowerCase().trim(), words = q.split(/\s+/).filter(Boolean), all = mpList(MP.key), have = mpArr(MP.key), hint = MP.key === 'gfmake' ? function () { return ''; } : mpHints();
+  var hit = all.filter(function (k) { var t = k.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+  hit.sort(function (a, b) { var x = a.toLowerCase(), y = b.toLowerCase(), ax = q && x.indexOf(q) === 0 ? 0 : 1, bx = q && y.indexOf(q) === 0 ? 0 : 1; return (ax - bx) || x.localeCompare(y, undefined, { numeric: true }); });
+  var shown = MP.shown = hit.slice(0, 250), nOn = shown.filter(function (k) { return have.indexOf(k) >= 0; }).length, exact = all.some(function (k) { return k.toLowerCase() === q; });
+  var h = '<div class="mp-h"><span><b>' + hit.length + '</b> ' + (q ? 'match "' + esc(MP.q.trim()) + '"' : 'in total') + (nOn ? ' - <b>' + nOn + '</b> ticked' : '') + '</span><span class="sp"></span>'
+    + (shown.length > 1 && shown.length <= 60 && nOn < shown.length ? '<button class="bt sm" type="button" data-mpa="all">Tick all ' + shown.length + '</button>' : '') + (nOn ? '<button class="bt sm" type="button" data-mpa="none">Untick these</button>' : '') + '<button class="bt sm tl" type="button" data-mpa="close">Done</button></div><div class="mp-l">'
+    + (shown.length ? shown.map(function (k, i) { var on = have.indexOf(k) >= 0, hn = hint(k); return '<label class="mp-r' + (on ? ' on' : '') + '" role="option" aria-selected="' + on + '"><input type="checkbox" data-i="' + i + '"' + (on ? ' checked' : '') + '/><span>' + esc(k) + '</span>' + (hn ? '<small>' + esc(hn) + '</small>' : '') + '</label>'; }).join('') : '<div class="empty" style="padding:14px">Nothing in the list matches.</div>')
+    + '</div><div class="mp-f">' + (hit.length > shown.length ? 'Showing the first ' + shown.length + '. Type more to narrow it down. ' : '') + (q && !exact ? 'Not in the list? Press Enter to add "' + esc(MP.q.trim()) + '" as typed.' : 'Tick as many as you need. The list stays open.') + '</div>';
+  var sc = el.querySelector('.mp-l'), top = sc ? sc.scrollTop : 0, foc = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-i');
+  el.innerHTML = h; el.classList.add('on'); mpPlace();
+  sc = el.querySelector('.mp-l'); if (sc) sc.scrollTop = top; if (foc != null) { var f = el.querySelector('input[data-i="' + foc + '"]'); if (f) f.focus(); }
+}
+function mpOpen(box) { MP.id = box.id; MP.key = box.getAttribute('data-mp'); MP.q = box.value; MP.used = false; mpDraw(); }
+function mpClose() {
+  var el = $('mp'), box = $(MP.id); if (el) { el.classList.remove('on'); el.innerHTML = ''; }
+  if (box && MP.used) box.value = '';                      /* the typed text was only a filter: do not leave it behind to be added as if it were a platform */
+  MP.id = ''; MP.q = ''; MP.used = false;
+}
+(function () {
+  function start() {
+    var el = $('mp');
+    document.addEventListener('focusin', function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute('data-mp') && t.id !== MP.id) mpOpen(t); });
+    document.addEventListener('input', function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute('data-mp')) { if (t.id !== MP.id) mpOpen(t); else { MP.q = t.value; mpDraw(); } } });
+    document.addEventListener('click', function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute('data-mp') && !MP.id) mpOpen(t); });
+    document.addEventListener('mousedown', function (e) { if (!MP.id) return; var t = e.target; if (el.contains(t) || t === $(MP.id)) return; mpClose(); }, true);
+    document.addEventListener('keydown', function (e) {
+      if (!MP.id) return; var t = e.target, inBox = t === $(MP.id), inList = el.contains(t);
+      if (e.key === 'Escape') { e.stopPropagation(); var b = $(MP.id); mpClose(); if (b) b.blur(); return; }
+      if (e.key === 'Tab' && inBox && !e.shiftKey) { var first = el.querySelector('.mp-l input'); if (first) { e.preventDefault(); first.focus(); } return; }
+      if (inBox && e.key === 'ArrowDown') { var f1 = el.querySelector('.mp-l input'); if (f1) { e.preventDefault(); f1.focus(); } return; }
+      if (inList && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && t.getAttribute('data-i') != null) { e.preventDefault(); var i = +t.getAttribute('data-i') + (e.key === 'ArrowDown' ? 1 : -1), nx = el.querySelector('input[data-i="' + i + '"]'); if (nx) nx.focus(); else if (i < 0) { var bb = $(MP.id); if (bb) bb.focus(); } return; }
+      if (inBox && e.key === 'Enter') {                      /* typed something that is not in the list: add it as typed. One exact or single match: tick it. */
+        e.preventDefault(); e.stopPropagation(); var q = MP.q.trim(); if (!q) return;
+        var ex = mpList(MP.key).filter(function (k) { return k.toLowerCase() === q.toLowerCase(); })[0] || (MP.shown.length === 1 ? MP.shown[0] : null), key = MP.key;
+        mpSet(key, ex || q, true); MP.q = ''; t.value = ''; mpPaint(key); if (MP.id) mpDraw(); var again = $(MP.id); if (again) again.focus();
+      }
+    }, true);
+    el.addEventListener('change', function (e) { var c = e.target; if (c.type !== 'checkbox') return; var k = MP.shown[+c.getAttribute('data-i')], key = MP.key; if (k == null) return; MP.used = true; mpSet(key, k, c.checked); mpPaint(key); mpDraw(); });
+    el.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mpa]'); if (!b) return; var a = b.getAttribute('data-mpa'), key = MP.key;
+      if (a === 'close') { mpClose(); return; }
+      MP.used = true; MP.shown.forEach(function (k) { mpSet(key, k, a === 'all'); }); mpPaint(key); mpDraw();
+    });
+    window.addEventListener('resize', mpPlace); document.addEventListener('scroll', function (e) { if (MP.id && !el.contains(e.target)) mpPlace(); }, true);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
