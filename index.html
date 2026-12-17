@@ -1162,6 +1162,9 @@ body{font-family:var(--font);background:var(--body-bg);color:var(--text);font-si
 
 /* ═══ PROJECT WORKFLOW v3 ═══════════════════════════════════════ */
 /* v5.8 workflow additions */
+#pw-scfg{width:296px!important}
+html body #pw-scfg select.pw-dsub-as{flex:none;width:78px!important;height:30px!important;min-height:0!important;padding:0 4px!important;font-size:12px!important;border:1px solid #DFE1E6!important;border-radius:6px!important;background:#fff!important;color:#6B778C}
+html body #pw-scfg select.pw-dsub-as.has{background:#2ABFAA!important;border-color:#2ABFAA!important;color:#fff!important;font-weight:600}
 html body #view-projects .pw-sub-item{display:flex;align-items:center;gap:10px;padding:7px 6px;border:0!important;border-bottom:1px solid #EEF0F3!important;border-radius:0;background:transparent}
 html body #view-projects .pw-sub-item:hover{background:#F6F8FA}
 html body #view-projects input.pw-sub-title:not(#x1):not(#x2):not(#x3){flex:1;min-width:0;height:24px!important;min-height:0!important;padding:0 2px!important;font-size:14px!important;border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#172B4D}
@@ -17033,6 +17036,8 @@ window.pwInit=function(){
 };
 
 /* ══ v5.8: per-stage sub-tasks, lifecycle checks, owners, Finished SKU ══ */
+/* stage default sub-tasks are {title,assignee}; older saves were plain strings */
+function _dsubList(col){return (col&&col.subtasks||[]).map(function(x){return typeof x==='string'?{title:x.trim(),assignee:''}:{title:String(x&&x.title||'').trim(),assignee:(x&&x.assignee)||''};}).filter(function(x){return x.title;});}
 function _taskColId(id){var S=_gs(),r='';S.cols.forEach(function(c){if(c.tasks.indexOf(id)>=0)r=c.id;});return r;}
 function _stageSubs(task,colId){
   var cur=_taskColId(task.id);
@@ -17055,7 +17060,7 @@ function _reconcileTask(task,col){
     task.passed=task.passed||{};
     if(from)task.passed[from]=true;
     if(!task.subtasks.some(function(x){return x.stage===col.id;})&&Array.isArray(col.subtasks)){
-      col.subtasks.forEach(function(t){if(String(t||'').trim())task.subtasks.push({id:'st_'+_uid(),title:String(t).trim(),done:false,assignee:'',stage:col.id});});
+      _dsubList(col).forEach(function(d){task.subtasks.push({id:'st_'+_uid(),title:d.title,done:false,assignee:d.assignee,stage:col.id});});
     }
     task._lastCol=col.id;changed=true;
   }else{
@@ -17141,7 +17146,7 @@ window.pwRenderBoard=function(){
       return false;
     });
     if(_filters.priority)tasks=tasks.filter(function(t){return t.priority===_filters.priority;});
-    if(_filters.assignee)tasks=tasks.filter(function(t){var a=_filters.assignee,nx=_stageSubs(t,col.id).filter(function(x){return !x.done;})[0];return t.assignee===a||((t.stageOwners||{})[col.id]===a)||(nx&&nx.assignee===a)||(col.responsible===a&&!(t.stageOwners||{})[col.id]);});
+    if(_filters.assignee)tasks=tasks.filter(function(t){var a=_filters.assignee,open=_stageSubs(t,col.id).filter(function(x){return !x.done;});return t.assignee===a||((t.stageOwners||{})[col.id]===a)||open.some(function(x){return (x.assignee||'')===a||(!x.assignee&&!(t.stageOwners||{})[col.id]&&col.responsible===a);})||(col.responsible===a&&!(t.stageOwners||{})[col.id]&&!open.some(function(x){return x.assignee;}));});
     if(_filters.tag)tasks=tasks.filter(function(t){return(t.tags||[]).indexOf(_filters.tag)>=0;});
     tasks=tasks.filter(_inSub);
     var _colEl=_mkCol(col,tasks);kb.appendChild(_colEl);
@@ -17268,7 +17273,7 @@ function _mkCard(task,colId){
   // v5.8: next step, lifecycle strip, finished SKU
   var _S8=_gs(),_ci=_S8.cols.findIndex(function(c){return c.id===colId;}),_ss=_stageSubs(task,colId),_nx=_ss.filter(function(x){return !x.done;})[0],_dn8=_ss.length-(_ss.filter(function(x){return !x.done;}).length),nextHtml='';
   if(_ss.length){
-    if(_nx){var _na=_mem(_nx.assignee||(task.stageOwners||{})[colId]||'');nextHtml='<div class="pw-next" title="Next step in this stage"><span class="pw-next-l">NEXT</span><span class="pw-next-t">'+_esc(_nx.title)+'</span>'+(_na?'<span class="pw-av pw-next-av" style="background:'+_na.color+'" title="'+_esc(_na.name)+'">'+_esc(_na.initials)+'</span>':'')+'<span class="pw-next-n">'+_dn8+'/'+_ss.length+'</span></div>';}
+    if(_nx){var _na=_mem(_nx.assignee||(task.stageOwners||{})[colId]||(_S8.cols[_ci]||{}).responsible||'');nextHtml='<div class="pw-next" title="Next step in this stage"><span class="pw-next-l">NEXT</span><span class="pw-next-t">'+_esc(_nx.title)+'</span>'+(_na?'<span class="pw-av pw-next-av" style="background:'+_na.color+'" title="'+_esc(_na.name)+'">'+_esc(_na.initials)+'</span>':'')+'<span class="pw-next-n">'+_dn8+'/'+_ss.length+'</span></div>';}
     else nextHtml='<div class="pw-next pw-next-done">\u2713 Tasks complete<span class="pw-next-n">'+_ss.length+'/'+_ss.length+'</span></div>';
   }
   var lifeHtml='<div class="pw-life">'+_S8.cols.map(function(c,i){var ck=(i<_ci)||(task.passed&&task.passed[c.id]&&c.id!==colId);return'<span class="pw-life-d'+(c.id===colId?' cur':ck?' ck':'')+'" title="'+_esc(c.name)+(ck?' \u2713':'')+'" style="--lc:'+c.color+'">'+(ck?'\u2713':'')+'</span>';}).join('')+'</div>';
@@ -17324,8 +17329,8 @@ window.pwDoModal=function(){
   var S=_gs(),id=_uid();
   var tpl=_pwTpl?TASK_TEMPLATES.find(function(t){return t.id===_pwTpl;}):null;S.tasks[id]={id:id,title:title,priority:pri,assignee:asgn,tags:tags,deadline:due,progress:0,description:tpl?tpl.description:'',logs:[{id:_uid(),type:'action',text:'Task created'+(tpl?' from template: '+tpl.name:''),user:_myId(),ts:_now()}],vehicle:{},files:[],customTabs:[],subtasks:tpl&&tpl.subtasks?tpl.subtasks.map(function(s){return{id:'st_'+_uid(),title:s,done:false,assignee:''};}):[],_lastCol:'',passed:{},stageOwners:{},finishedSku:'', activities:_defaultActivities(),bom:tpl&&tpl.bom?JSON.parse(JSON.stringify(tpl.bom)):[],sku:{num:'',cat:tpl?tpl.cat:'',msrp:'',wholesale:'',cost:'',barcode:'',status:'draft',weight:''},blockedBy:[],stageEnteredAt:_now(),updates:[],sub:_newTaskSub()};
   var col=S.cols.find(function(c){return c.id===colId;})||S.cols[0];if(col)col.tasks.push(id);
-  if(col){var _nt=S.tasks[id],_df=(col.subtasks||[]).filter(function(x){return String(x||'').trim();});
-    if(_df.length)_nt.subtasks=_df.map(function(x){return{id:'st_'+_uid(),title:String(x).trim(),done:false,assignee:'',stage:col.id};});
+  if(col){var _nt=S.tasks[id],_df=_dsubList(col);
+    if(_df.length)_nt.subtasks=_df.map(function(d){return{id:'st_'+_uid(),title:d.title,done:false,assignee:d.assignee,stage:col.id};});
     else _nt.subtasks.forEach(function(x){x.stage=col.id;});
     _nt._lastCol=col.id;}
   _ccLog('Task created: '+title,'task',id,null,{title:title,stage:(col&&col.name)||''});_save();pwCloseModal();pwRenderBoard();
@@ -17480,14 +17485,14 @@ window.pwDeleteStage=function(){
 window.pwOpenStgCfg=function(colId){
   _cfgColId=colId;
   var S=_gs(),col=S.cols.find(function(c){return c.id===colId;});if(!col)return;
-  document.getElementById('pw-scfg-name').textContent=col.name;var rni=document.getElementById('pw-scfg-rename');if(rni)rni.value=col.name;_cfgSubs=(col.subtasks||[]).slice();_renderCfgSubs();
+  document.getElementById('pw-scfg-name').textContent=col.name;var rni=document.getElementById('pw-scfg-rename');if(rni)rni.value=col.name;_cfgSubs=_dsubList(col);_renderCfgSubs();var _sa=document.getElementById('pw-scfg-subas');if(_sa)_sa.innerHTML='<option value="">Assign…</option>'+_team.map(function(m){return'<option value="'+m.id+'">'+_esc(m.name)+'</option>';}).join('');
   var uSel=document.getElementById('pw-scfg-user');
   if(uSel)uSel.innerHTML='<option value="">No responsible</option>'+_team.map(function(m){return'<option value="'+m.id+'"'+(m.id===(col.responsible||'')?' selected':'')+'>'+_esc(m.name)+'</option>';}).join('');
   var cc=document.getElementById('pw-scfg-colors');
   if(cc)cc.innerHTML=STG_COLORS.map(function(c2){return'<div onclick="pwScfgColor(\''+c2+'\')" style="width:22px;height:22px;border-radius:50%;background:'+c2+';cursor:pointer;border:2.5px solid '+(c2===col.color?'var(--text)':'rgba(0,0,0,.1)')+';transition:.12s"></div>';}).join('');
   var popup=document.getElementById('pw-scfg'),colEl=document.getElementById('pwcol-'+colId);
   if(!popup)return;
-  if(colEl){var r=colEl.getBoundingClientRect(),vr=document.getElementById('view-projects').getBoundingClientRect();popup.style.top=(r.top-vr.top+44)+'px';popup.style.left=Math.min(r.left-vr.left,(vr.width-248))+'px';}
+  if(colEl){var r=colEl.getBoundingClientRect(),vr=document.getElementById('view-projects').getBoundingClientRect();popup.style.top=(r.top-vr.top+44)+'px';popup.style.left=Math.min(r.left-vr.left,(vr.width-308))+'px';}
   popup.classList.add('open');
   /* keep the whole box on screen: shift up if needed, scroll inside if still too tall */
   (function(){var vv=document.getElementById('view-projects').getBoundingClientRect(),pad=10;
@@ -17501,22 +17506,26 @@ window.pwScfgColor=function(c){var S=_gs(),col=S.cols.find(function(x){return x.
 var _cfgSubs=[];
 function _renderCfgSubs(){
   var el=document.getElementById('pw-scfg-sublist');if(!el)return;
-  el.innerHTML=_cfgSubs.length?_cfgSubs.map(function(t,i){return'<div class="pw-dsub"><span class="pw-dsub-n">'+(i+1)+'</span><input value="'+_esc(t)+'" oninput="pwScfgSetSub('+i+',this.value)"><button type="button" title="Remove" onclick="pwScfgDelSub('+i+')">&#x2715;</button></div>';}).join(''):'<div class="pw-dsub-empty">None yet &mdash; new tasks in this stage start with no sub-tasks.</div>';
+  el.innerHTML=_cfgSubs.length?_cfgSubs.map(function(d,i){
+    var opts='<option value="">Assign\u2026</option>'+_team.map(function(m){return'<option value="'+m.id+'"'+(m.id===d.assignee?' selected':'')+'>'+_esc(m.name)+'</option>';}).join('');
+    return'<div class="pw-dsub"><span class="pw-dsub-n">'+(i+1)+'</span><input value="'+_esc(d.title)+'" oninput="pwScfgSetSub('+i+',this.value)"><select class="pw-dsub-as'+(d.assignee?' has':'')+'" title="Default person for this sub-task" onchange="pwScfgAsgSub('+i+',this.value);this.classList.toggle(\'has\',!!this.value)">'+opts+'</select><button type="button" title="Remove" onclick="pwScfgDelSub('+i+')">&#x2715;</button></div>';
+  }).join(''):'<div class="pw-dsub-empty">None yet &mdash; new tasks in this stage start with no sub-tasks.</div>';
 }
 function _cfgCollect(col){
-  var add=document.getElementById('pw-scfg-subadd');if(add&&add.value.trim()){_cfgSubs.push(add.value.trim());add.value='';}
-  col.subtasks=_cfgSubs.map(function(x){return String(x||'').trim();}).filter(Boolean);
+  var add=document.getElementById('pw-scfg-subadd'),as=document.getElementById('pw-scfg-subas');if(add&&add.value.trim()){_cfgSubs.push({title:add.value.trim(),assignee:(as&&as.value)||''});add.value='';}
+  col.subtasks=_cfgSubs.map(function(x){return{title:String(x.title||'').trim(),assignee:x.assignee||''};}).filter(function(x){return x.title;});
 }
-window.pwScfgSetSub=function(i,v){_cfgSubs[i]=v;};
+window.pwScfgSetSub=function(i,v){_cfgSubs[i].title=v;};
+window.pwScfgAsgSub=function(i,v){_cfgSubs[i].assignee=v;};
 window.pwScfgDelSub=function(i){_cfgSubs.splice(i,1);_renderCfgSubs();};
-window.pwScfgAddSub=function(){var a=document.getElementById('pw-scfg-subadd');if(!a||!a.value.trim())return;_cfgSubs.push(a.value.trim());a.value='';_renderCfgSubs();a.focus();};
+window.pwScfgAddSub=function(){var a=document.getElementById('pw-scfg-subadd'),as=document.getElementById('pw-scfg-subas');if(!a||!a.value.trim())return;_cfgSubs.push({title:a.value.trim(),assignee:(as&&as.value)||''});a.value='';_renderCfgSubs();a.focus();};
 window.pwApplyStgDefaults=function(){
   var S=_gs(),col=S.cols.find(function(c){return c.id===_cfgColId;});if(!col)return;
   _cfgCollect(col);
   var n=0;
   col.tasks.forEach(function(id){var t=S.tasks[id];if(!t)return;t.subtasks=t.subtasks||[];
     if(t.subtasks.some(function(x){return (x.stage||col.id)===col.id;}))return;
-    col.subtasks.forEach(function(x){t.subtasks.push({id:'st_'+_uid(),title:x,done:false,assignee:'',stage:col.id});});n++;});
+    _dsubList(col).forEach(function(d){t.subtasks.push({id:'st_'+_uid(),title:d.title,done:false,assignee:d.assignee,stage:col.id});});n++;});
   _save();pwRenderBoard();alert('Defaults saved. Added to '+n+' task(s) in "'+col.name+'" that had no sub-tasks.');
 };
 window.pwSaveStgCfg=function(){var S=_gs(),col=S.cols.find(function(c){return c.id===_cfgColId;});if(!col)return;var u=document.getElementById('pw-scfg-user');if(u)col.responsible=u.value||'';var rn=document.getElementById('pw-scfg-rename');if(rn&&rn.value.trim())col.name=rn.value.trim();_cfgCollect(col);if(col._pc){col.color=col._pc;delete col._pc;}_save();document.getElementById('pw-scfg').classList.remove('open');pwRenderBoard();};
@@ -18916,8 +18925,11 @@ function _renderFilterBar(){
   var S=_gs();
   // Collect unique tags and assignees on board
   var tags=new Set(),assignees=new Set();
-  Object.values(S.tasks).forEach(function(t){(t.tags||[]).forEach(function(g){tags.add(g);});if(t.assignee)assignees.add(t.assignee);});
+  Object.values(S.tasks).forEach(function(t){(t.tags||[]).forEach(function(g){tags.add(g);});if(t.assignee)assignees.add(t.assignee);Object.keys(t.stageOwners||{}).forEach(function(k){if(t.stageOwners[k])assignees.add(t.stageOwners[k]);});(t.subtasks||[]).forEach(function(x){if(x.assignee&&!x.done)assignees.add(x.assignee);});});
+  S.cols.forEach(function(c){if(c.responsible)assignees.add(c.responsible);});
   var h='<button class="pw-flt'+(!_filters.priority&&!_filters.assignee&&!_filters.tag?' on':'')+'" onclick="pwClearFilters()">All</button>';
+  var _me=_myId();
+  h+='<button class="pw-flt'+(_me&&_filters.assignee===_me?' on':'')+'" onclick="pwFilterMine()" title="Tasks, stages and sub-tasks assigned to you">&#9733; My work</button>';
   h+='<div class="pw-filter-sep"></div>';
   ['urgent','high','medium','low'].forEach(function(pri){
     var p=PRI[pri];
@@ -18936,6 +18948,7 @@ function _renderFilterBar(){
 }
 window.pwClearFilters=function(){_filters={priority:null,assignee:null,tag:null};pwRenderBoard();};
 window.pwFilterPri=function(p){_filters.priority=_filters.priority===p?null:p;pwRenderBoard();};
+window.pwFilterMine=function(){var me=_myId();if(!me){alert('Your login is not linked to a team member yet, so I cannot tell which work is yours. Use the initials chips to filter instead.');return;}_filters.assignee=_filters.assignee===me?null:me;pwRenderBoard();};
 window.pwFilterAv=function(a){_filters.assignee=_filters.assignee===a?null:a;pwRenderBoard();};
 window.pwFilterTag=function(t){_filters.tag=_filters.tag===t?null:t;pwRenderBoard();};
 
@@ -20015,7 +20028,7 @@ window.pwMoveTo=function(dest){
       <button onclick="document.getElementById('pw-scfg').classList.remove('open')" style="background:none;border:none;cursor:pointer;color:#9CA3AF;font-size:var(--t-xl)">&#x2715;</button>
     </div>
     <div class="pw-frow" style="margin-bottom:10px">
-      <label class="pw-flbl">Responsible person</label>
+      <label class="pw-flbl">Responsible person <span style="font-weight:400;text-transform:none;letter-spacing:0">&mdash; default owner of this stage</span></label>
       <select class="pw-inp" id="pw-scfg-user"></select>
     </div>
     <div class="pw-frow" style="margin-bottom:14px">
@@ -20025,7 +20038,7 @@ window.pwMoveTo=function(dest){
     <div style="margin-bottom:10px">
       <label class="pw-flbl">Default sub-tasks <span style="font-weight:400;text-transform:none;letter-spacing:0">&mdash; added to every new task in this stage</span></label>
       <div id="pw-scfg-sublist" class="pw-dsub-list"></div>
-      <div class="pw-dsub-add"><input id="pw-scfg-subadd" placeholder="Add a default sub-task&hellip;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();pwScfgAddSub()}"><button type="button" onclick="pwScfgAddSub()">+</button></div>
+      <div class="pw-dsub-add"><input id="pw-scfg-subadd" placeholder="Add a default sub-task&hellip;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();pwScfgAddSub()}"><select id="pw-scfg-subas" class="pw-dsub-as" title="Default person"></select><button type="button" onclick="pwScfgAddSub()">+</button></div>
     </div>
     <button type="button" class="pw-btn-cancel" style="width:100%;margin:-4px 0 10px;padding:6px 0;font-size:var(--t-sm)" onclick="pwApplyStgDefaults()" title="Adds these sub-tasks to tasks already in this stage that have none">Also add to tasks already here (that have none)</button>
     <div style="margin-bottom:10px">
