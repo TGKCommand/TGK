@@ -17297,6 +17297,10 @@ window.pwDoModal=function(){
   var S=_gs(),id=_uid();
   var tpl=_pwTpl?TASK_TEMPLATES.find(function(t){return t.id===_pwTpl;}):null;S.tasks[id]={id:id,title:title,priority:pri,assignee:asgn,tags:tags,deadline:due,progress:0,description:tpl?tpl.description:'',logs:[{id:_uid(),type:'action',text:'Task created'+(tpl?' from template: '+tpl.name:''),user:_myId(),ts:_now()}],vehicle:{},files:[],customTabs:[],subtasks:tpl&&tpl.subtasks?tpl.subtasks.map(function(s){return{id:'st_'+_uid(),title:s,done:false,assignee:''};}):[],_lastCol:'',passed:{},stageOwners:{},finishedSku:'', activities:_defaultActivities(),bom:tpl&&tpl.bom?JSON.parse(JSON.stringify(tpl.bom)):[],sku:{num:'',cat:tpl?tpl.cat:'',msrp:'',wholesale:'',cost:'',barcode:'',status:'draft',weight:''},blockedBy:[],stageEnteredAt:_now(),updates:[],sub:_newTaskSub()};
   var col=S.cols.find(function(c){return c.id===colId;})||S.cols[0];if(col)col.tasks.push(id);
+  if(col){var _nt=S.tasks[id],_df=(col.subtasks||[]).filter(function(x){return String(x||'').trim();});
+    if(_df.length)_nt.subtasks=_df.map(function(x){return{id:'st_'+_uid(),title:String(x).trim(),done:false,assignee:'',stage:col.id};});
+    else _nt.subtasks.forEach(function(x){x.stage=col.id;});
+    _nt._lastCol=col.id;}
   _ccLog('Task created: '+title,'task',id,null,{title:title,stage:(col&&col.name)||''});_save();pwCloseModal();pwRenderBoard();
 };
 
@@ -17377,7 +17381,7 @@ window.pwPipeMove=function(taskId,toColId){
     _reconcileTask(task,toCol);
     _createNotif(taskId,task.title,toColId,toCol.name,fromName);
   }
-  if(_epId===taskId){_renderEPSubs();_epCol=toColId;_renderEPOwner();}
+  if(_epId===taskId){_epCol=toColId;_renderEPSubs();_renderEPOwner();}
   _ccLog('Task moved: '+(task?task.title:'')+(fromName?' from "'+fromName+'"':'')+' → "'+toCol.name+'"','task',taskId);_save();_renderPipeline(taskId,toColId);
   // Update the stage badge in pri-row
   var pr=document.getElementById('pw-ep-pri-row');
@@ -17409,7 +17413,7 @@ window.pwSaveEP=function(){
   if(newCol&&newCol!==oldCol){
     var fromName=(S.cols.find(function(c){return c.id===oldCol;})||{}).name||'';
     S.cols.forEach(function(c){c.tasks=c.tasks.filter(function(id){return id!==_epId;});});
-    var nc=S.cols.find(function(c){return c.id===newCol;});if(nc){nc.tasks.push(_epId);_la(task,'Stage: "'+fromName+'" \u2192 "'+nc.name+'"');_reconcileTask(task,nc);_createNotif(_epId,task.title,newCol,nc.name,fromName);}
+    var nc=S.cols.find(function(c){return c.id===newCol;});if(nc){nc.tasks.push(_epId);_la(task,'Stage: "'+fromName+'" \u2192 "'+nc.name+'"');_reconcileTask(task,nc);_createNotif(_epId,task.title,newCol,nc.name,fromName);_epCol=newCol;_renderEPSubs();_renderEPOwner();_renderPipeline(_epId,newCol);}
   }
   // Priority
   var np=(document.getElementById('pw-ep-pri')||{}).value||task.priority;
@@ -17461,6 +17465,15 @@ window.pwOpenStgCfg=function(colId){
   setTimeout(function(){document.addEventListener('click',function _oc(e){if(!popup.contains(e.target)&&!e.target.closest('.pw-col-cfg')){popup.classList.remove('open');document.removeEventListener('click',_oc);}});},10);
 };
 window.pwScfgColor=function(c){var S=_gs(),col=S.cols.find(function(x){return x.id===_cfgColId;});if(col)col._pc=c;var cc=document.getElementById('pw-scfg-colors');if(cc)cc.querySelectorAll('div').forEach(function(d){d.style.borderColor=(d.style.background===c?'var(--text)':'rgba(0,0,0,.1)');});};
+window.pwApplyStgDefaults=function(){
+  var S=_gs(),col=S.cols.find(function(c){return c.id===_cfgColId;});if(!col)return;
+  var sdf=document.getElementById('pw-scfg-subs');if(sdf)col.subtasks=sdf.value.split('\n').map(function(x){return x.trim();}).filter(Boolean);
+  var n=0;
+  col.tasks.forEach(function(id){var t=S.tasks[id];if(!t)return;t.subtasks=t.subtasks||[];
+    if(t.subtasks.some(function(x){return (x.stage||col.id)===col.id;}))return;
+    col.subtasks.forEach(function(x){t.subtasks.push({id:'st_'+_uid(),title:x,done:false,assignee:'',stage:col.id});});n++;});
+  _save();pwRenderBoard();alert('Defaults saved. Added to '+n+' task(s) in "'+col.name+'" that had no sub-tasks.');
+};
 window.pwSaveStgCfg=function(){var S=_gs(),col=S.cols.find(function(c){return c.id===_cfgColId;});if(!col)return;var u=document.getElementById('pw-scfg-user');if(u)col.responsible=u.value||'';var rn=document.getElementById('pw-scfg-rename');if(rn&&rn.value.trim())col.name=rn.value.trim();var sdf=document.getElementById('pw-scfg-subs');if(sdf)col.subtasks=sdf.value.split('\n').map(function(x){return x.trim();}).filter(Boolean);if(col._pc){col.color=col._pc;delete col._pc;}_save();document.getElementById('pw-scfg').classList.remove('open');pwRenderBoard();};
 
 /* ── notifications ───────────────────────────────────────────── */
@@ -19956,6 +19969,7 @@ window.pwMoveTo=function(dest){
       <label class="pw-flbl">Default sub-tasks for this stage <span style="font-weight:400;text-transform:none;letter-spacing:0">(one per line)</span></label>
       <textarea class="pw-inp" id="pw-scfg-subs" rows="4" placeholder="Added automatically when a task enters this stage" style="font-size:var(--t-sm);resize:vertical"></textarea>
     </div>
+    <button type="button" class="pw-btn-cancel" style="width:100%;margin:-4px 0 10px;padding:6px 0;font-size:var(--t-sm)" onclick="pwApplyStgDefaults()" title="Adds these sub-tasks to tasks already in this stage that have none">Save &amp; apply to tasks here with no sub-tasks</button>
     <div style="margin-bottom:10px">
       <label class="pw-flbl">Rename Stage</label>
       <input class="pw-inp" id="pw-scfg-rename" placeholder="Stage name" style="font-size:var(--t-md)">
