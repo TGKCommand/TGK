@@ -17489,6 +17489,12 @@ window.pwOpenStgCfg=function(colId){
   if(!popup)return;
   if(colEl){var r=colEl.getBoundingClientRect(),vr=document.getElementById('view-projects').getBoundingClientRect();popup.style.top=(r.top-vr.top+44)+'px';popup.style.left=Math.min(r.left-vr.left,(vr.width-248))+'px';}
   popup.classList.add('open');
+  /* keep the whole box on screen: shift up if needed, scroll inside if still too tall */
+  (function(){var vv=document.getElementById('view-projects').getBoundingClientRect(),pad=10;
+    popup.style.maxHeight=(vv.height-pad*2)+'px';popup.style.overflowY='auto';
+    var h=popup.offsetHeight,t=parseFloat(popup.style.top)||0;
+    if(t+h>vv.height-pad)t=Math.max(pad,vv.height-h-pad);
+    popup.style.top=t+'px';})();
   setTimeout(function(){document.addEventListener('click',function _oc(e){if(!popup.contains(e.target)&&!e.target.closest('.pw-col-cfg')){popup.classList.remove('open');document.removeEventListener('click',_oc);}});},10);
 };
 window.pwScfgColor=function(c){var S=_gs(),col=S.cols.find(function(x){return x.id===_cfgColId;});if(col)col._pc=c;var cc=document.getElementById('pw-scfg-colors');if(cc)cc.querySelectorAll('div').forEach(function(d){d.style.borderColor=(d.style.background===c?'var(--text)':'rgba(0,0,0,.1)');});};
