@@ -17500,7 +17500,7 @@ window.pwOpenStgCfg=function(colId){
     var h=popup.offsetHeight,t=parseFloat(popup.style.top)||0;
     if(t+h>vv.height-pad)t=Math.max(pad,vv.height-h-pad);
     popup.style.top=t+'px';})();
-  setTimeout(function(){document.addEventListener('click',function _oc(e){if(!popup.contains(e.target)&&!e.target.closest('.pw-col-cfg')){popup.classList.remove('open');document.removeEventListener('click',_oc);}});},10);
+  setTimeout(function(){document.addEventListener('click',function _oc(e){if(!document.body.contains(e.target))return;if(!popup.contains(e.target)&&!e.target.closest('.pw-col-cfg')){popup.classList.remove('open');document.removeEventListener('click',_oc);}});},10);
 };
 window.pwScfgColor=function(c){var S=_gs(),col=S.cols.find(function(x){return x.id===_cfgColId;});if(col)col._pc=c;var cc=document.getElementById('pw-scfg-colors');if(cc)cc.querySelectorAll('div').forEach(function(d){d.style.borderColor=(d.style.background===c?'var(--text)':'rgba(0,0,0,.1)');});};
 var _cfgSubs=[];
@@ -17508,7 +17508,7 @@ function _renderCfgSubs(){
   var el=document.getElementById('pw-scfg-sublist');if(!el)return;
   el.innerHTML=_cfgSubs.length?_cfgSubs.map(function(d,i){
     var opts='<option value="">Assign\u2026</option>'+_team.map(function(m){return'<option value="'+m.id+'"'+(m.id===d.assignee?' selected':'')+'>'+_esc(m.name)+'</option>';}).join('');
-    return'<div class="pw-dsub"><span class="pw-dsub-n">'+(i+1)+'</span><input value="'+_esc(d.title)+'" oninput="pwScfgSetSub('+i+',this.value)"><select class="pw-dsub-as'+(d.assignee?' has':'')+'" title="Default person for this sub-task" onchange="pwScfgAsgSub('+i+',this.value);this.classList.toggle(\'has\',!!this.value)">'+opts+'</select><button type="button" title="Remove" onclick="pwScfgDelSub('+i+')">&#x2715;</button></div>';
+    return'<div class="pw-dsub"><span class="pw-dsub-n">'+(i+1)+'</span><input value="'+_esc(d.title)+'" oninput="pwScfgSetSub('+i+',this.value)"><select class="pw-dsub-as'+(d.assignee?' has':'')+'" title="Default person for this sub-task" onchange="pwScfgAsgSub('+i+',this.value);this.classList.toggle(\'has\',!!this.value)">'+opts+'</select><button type="button" title="Remove" onclick="event.stopPropagation();pwScfgDelSub('+i+')">&#x2715;</button></div>';
   }).join(''):'<div class="pw-dsub-empty">None yet &mdash; new tasks in this stage start with no sub-tasks.</div>';
 }
 function _cfgCollect(col){
