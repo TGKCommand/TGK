@@ -17058,9 +17058,11 @@ function _fskuRun(taskId,sku){
   _erpFetchPart(sku).then(function(r){
     var tt=_gs().tasks[taskId];if(!tt||_fskuNorm(tt.finishedSku)!==sku)return;
     tt.fskuState=dup?'dup':(r?'ok':'missing');tt.fskuNote=dup?('Also used on "'+dup+'"'):(r?(r.description||''):'Not found in ERP');
+    if(_sd&&_sd.id===taskId){_sd.fskuState=tt.fskuState;_sd.fskuNote=tt.fskuNote;}
     _save();pwRenderBoard();_fskuShow(tt.fskuState,tt.fskuNote);
   }).catch(function(){
     var tt=_gs().tasks[taskId];if(!tt)return;tt.fskuState=dup?'dup':'unchecked';tt.fskuNote=dup?('Also used on "'+dup+'"'):'Could not reach ERP to verify';
+    if(_sd&&_sd.id===taskId){_sd.fskuState=tt.fskuState;_sd.fskuNote=tt.fskuNote;}
     _save();pwRenderBoard();_fskuShow(tt.fskuState,tt.fskuNote);
   });
 }
@@ -17114,7 +17116,7 @@ window.pwRenderBoard=function(){
       return false;
     });
     if(_filters.priority)tasks=tasks.filter(function(t){return t.priority===_filters.priority;});
-    if(_filters.assignee)tasks=tasks.filter(function(t){return t.assignee===_filters.assignee;});
+    if(_filters.assignee)tasks=tasks.filter(function(t){var a=_filters.assignee,nx=_stageSubs(t,col.id).filter(function(x){return !x.done;})[0];return t.assignee===a||((t.stageOwners||{})[col.id]===a)||(nx&&nx.assignee===a)||(col.responsible===a&&!(t.stageOwners||{})[col.id]);});
     if(_filters.tag)tasks=tasks.filter(function(t){return(t.tags||[]).indexOf(_filters.tag)>=0;});
     tasks=tasks.filter(_inSub);
     var _colEl=_mkCol(col,tasks);kb.appendChild(_colEl);
@@ -17444,7 +17446,7 @@ window.pwDeleteStage=function(){
   if(!confirm(msg))return;
   // Move tasks to first other column
   var others=S.cols.filter(function(c){return c.id!==_cfgColId;});
-  if(others.length&&taskCount>0){others[0].tasks=others[0].tasks.concat(col.tasks);}
+  if(others.length&&taskCount>0){col.tasks.forEach(function(id){var t=S.tasks[id];if(t)(t.subtasks||[]).forEach(function(x){if((x.stage||col.id)===col.id)x.stage=others[0].id;});});others[0].tasks=others[0].tasks.concat(col.tasks);}
   S.cols=S.cols.filter(function(c){return c.id!==_cfgColId;});
   _save();_cfgColId=null;
   document.getElementById('pw-scfg').classList.remove('open');
@@ -17487,6 +17489,15 @@ function _createNotif(taskId,taskTitle,toColId,toColName,fromColName){
   if(notifs.length>100)notifs=notifs.slice(0,100);_saveNotifs(notifs);
   if(targets.indexOf(_myId())>=0)_tryNotif('\uD83D\uDCCB '+toColName+': '+taskTitle,'"'+taskTitle+'" moved to '+toColName);
   _updateBell();
+}
+/* was called but never defined (broke stage changes from Full Details); watchers get a bell notification */
+function _notifyWatchers(task,msg){
+  try{
+    var w=(task&&task.watchers)||[];if(!w.length)return;
+    var n=_getNotifsAll(),me=_myId();
+    w.forEach(function(uid){if(uid===me)return;n.unshift({id:_uid(),type:'stage_change',taskId:task.id,taskTitle:task.title,toStage:msg,fromStage:'',forUser:uid,read:false,ts:_now()});});
+    if(n.length>100)n=n.slice(0,100);_saveNotifs(n);_updateBell();
+  }catch(e){}
 }
 function _tryNotif(title,body){'Notification'in window&&(Notification.permission==='granted'?new Notification(title,{body:body}):Notification.permission!=='denied'&&Notification.requestPermission().then(function(p){if(p==='granted')new Notification(title,{body:body});}));}
 function _updateBell(){var notifs=_getNotifsAll(),myId=_myId();var n=myId?notifs.filter(function(x){return x.forUser===myId&&!x.read;}).length:0;n+=(typeof _wikiUnread==='function'?_wikiUnread():0);var b=document.getElementById('pw-bell-badge');if(b){b.textContent=n||'';b.className='pw-bell-badge'+(n?' show':'');}}
@@ -17537,7 +17548,7 @@ setInterval(function(){if(_wikiEmail())_loadWikiNotifs();},45000);
 
 /* ── full detail view ────────────────────────────────────────── */
 var _dtid=null,_sd=null,_dtab='description';
-window.pwOpenTask=function(taskId){var S=_gs();if(!S.tasks[taskId])return;_dtid=taskId;_sd=JSON.parse(JSON.stringify(S.tasks[taskId]));if(!_sd.activities||!_sd.activities.length)_sd.activities=_defaultActivities();_dtab='description';document.getElementById('pw-board').classList.add('hidden');var det=document.getElementById('pw-detail');det.classList.add('open');_renderDet();};
+window.pwOpenTask=function(taskId){var S=_gs();if(!S.tasks[taskId])return;_reconcileAll();_dtid=taskId;_sd=JSON.parse(JSON.stringify(S.tasks[taskId]));if(!_sd.activities||!_sd.activities.length)_sd.activities=_defaultActivities();_dtab='description';document.getElementById('pw-board').classList.add('hidden');var det=document.getElementById('pw-detail');det.classList.add('open');_renderDet();};
 window.pwCloseTask=function(){_dtid=null;_sd=null;document.getElementById('pw-board').classList.remove('hidden');var det=document.getElementById('pw-detail');det.classList.remove('open');det.innerHTML='';};
 function _renderDet(){
   var t=_sd,S=_gs(),curCol='';
@@ -17548,7 +17559,7 @@ function _renderDet(){
 
   // ── Stage statusbar ──────────────────────────────────────
   var stageBar=S.cols.map(function(c,i){
-    var isDone=i<curIdx,isCur=c.id===curCol;
+    var isCur=c.id===curCol,isDone=!isCur&&(i<curIdx||!!(t.passed&&t.passed[c.id]));
     var resp=_mem(c.responsible||'');
     var cls='oo-stage'+(isCur?' cur':isDone?' done':'');
     return'<button class="'+cls+'" onclick="pwDetPipeMove(\''+t.id+'\',\''+c.id+'\')">'
@@ -17633,7 +17644,8 @@ function _renderDet(){
     +'<div class="oo-frow"><span class="oo-flbl">Project</span><span class="oo-fval">TGK Motorsport</span></div>'
     +'<div class="oo-frow"><span class="oo-flbl">Priority</span><select class="oo-fsel" onchange="pwDetF(\'priority\',this.value)">'+priOpts+'</select></div>'
     +'<div class="oo-frow"><span class="oo-flbl">Assignees</span><div class="oo-fval">'+avHtml+'<div id="oo-assign-picker" style="display:none;margin-top:8px"><select class="oo-fsel" id="oo-asgn-sel" onchange="pwDetF(\'assignee\',this.value);document.getElementById(\'oo-assign-picker\').style.display=\'none\';window._renderDet()">'+asnOpts+'</select></div></div></div>'
-    +'<div class="oo-frow"><span class="oo-flbl">Deadline</span><input type="date" class="oo-finp" value="'+_esc(t.deadline||'')+'" onchange="pwDetF(\'deadline\',this.value)"></div>'    +'<div class="oo-frow" style="align-items:flex-start"><span class="oo-flbl">Watchers</span><div class="oo-fval"><div class="oo-watcher-row">'+watcherHtml+'</div></div></div>'
+    +'<div class="oo-frow"><span class="oo-flbl">Deadline</span><input type="date" class="oo-finp" value="'+_esc(t.deadline||'')+'" onchange="pwDetF(\'deadline\',this.value)"></div>'
+    +'<div class="oo-frow"><span class="oo-flbl">Finished SKU</span><input type="text" class="oo-finp" style="text-transform:uppercase" placeholder="e.g. TGK-0412" value="'+_esc(t.finishedSku||'')+'" onchange="pwDetF(\'finishedSku\',this.value)"></div>'    +'<div class="oo-frow" style="align-items:flex-start"><span class="oo-flbl">Watchers</span><div class="oo-fval"><div class="oo-watcher-row">'+watcherHtml+'</div></div></div>'
     +'<div class="oo-frow" style="align-items:flex-start;padding-top:8px"><span class="oo-flbl">Tags</span><div class="oo-fval" style="display:flex;flex-wrap:wrap;align-items:center">'+tagHtml+'<input id="oo-tag-inp" style="display:none;background:rgba(255,255,255,.08);border:1px solid #2ABFAA;border-radius:var(--r-sm);padding:3px 8px;font-size:var(--t-sm);color:#ddd;font-family:var(--font);outline:none;width:110px" placeholder="Tag name..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();pwDetAddTag();}" onblur="pwDetAddTag()"></div></div>'
     +'</div>'
     // Tabs
@@ -17702,7 +17714,7 @@ window.pwDetPipeMove=function(taskId,toColId){
     _createNotif(taskId,task.title,toColId,toCol.name,fromName);
   }
   // Track when task entered this stage
-  if(task)task.stageEnteredAt=_now();
+  if(task){task.stageEnteredAt=_now();_reconcileTask(task,toCol);if(_dtid===taskId){_sd=JSON.parse(JSON.stringify(task));if(!_sd.activities||!_sd.activities.length)_sd.activities=_defaultActivities();}}
   _save();_renderDet();pwRenderBoard();
 };
 
@@ -18532,6 +18544,7 @@ window.pwDetF=function(field,val){
   else if(field==='deadline'){_sd.deadline=val;if(val)_la(_sd,'Deadline: '+_fd(val));}
   else if(field==='progress'){_sd.progress=val;}
   else if(field==='description'){_sd.description=val;}
+  else if(field==='finishedSku'){var _fv=_fskuNorm(val);if(_fv!==_fskuNorm(_sd.finishedSku)){_la(_sd,_fv?'Finished SKU \u2192 '+_fv:'Finished SKU cleared');_sd.finishedSku=_fv;_sd.fskuState='';_sd.fskuNote='';var _fid=_sd.id;setTimeout(function(){_fskuRun(_fid,_fv);},450);}}
   // Auto-save: immediately for select fields, debounced for text
   if(_asTimer)clearTimeout(_asTimer);
   _asTimer=setTimeout(function(){_autoCommit();},150);
@@ -19126,7 +19139,7 @@ window._ctxAsgn=function(uid){
 /* ── BOARD EXPORT (#8) ──────────────────────────────────── */
 window.pwExportBoard=function(){
   var S=_gs();
-  var rows=[['Task','Stage','Priority','Assignee','Deadline','Progress %','BOM Cost','SKU#','SKU Status','Activities Done/Total','Tags','Description']];
+  var rows=[['Task','Stage','Priority','Assignee','Deadline','Progress %','BOM Cost','SKU#','SKU Status','Finished SKU','Sub-tasks (current stage) Done/Total','Activities Done/Total','Tags','Description']];
   S.cols.forEach(function(col){
     col.tasks.forEach(function(tid){
       var t=S.tasks[tid];if(!t)return;
@@ -19138,6 +19151,7 @@ window.pwExportBoard=function(){
         t.title||'', col.name, (PRI[t.priority]||{}).label||t.priority||'',
         m?m.name:'', t.deadline||'', (t.progress||0),
         bomCost.toFixed(2), t.sku?t.sku.num||'':'', t.sku?t.sku.status||'draft':'draft',
+        t.finishedSku||'', (function(){var ss=_stageSubs(t,col.id);return ss.filter(function(x){return x.done;}).length+'/'+ss.length;})(),
         actsDone+'/'+actsTotal, (t.tags||[]).join('; '),
         (t.description||'').replace(/\n/g,' ')
       ]);
