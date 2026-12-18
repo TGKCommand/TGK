@@ -17117,7 +17117,8 @@ function _reconcileTask(task,col){
 }
 function _reconcileAll(){
   var S=_gs(),ch=false;
-  S.cols.forEach(function(c){c.tasks.forEach(function(id){if(_reconcileTask(S.tasks[id],c))ch=true;});});
+  S.cols.forEach(function(c,ci){c.tasks.forEach(function(id){var t=S.tasks[id];if(_reconcileTask(t,c))ch=true;
+    if(t){var pr=S.cols.length>1?Math.round(ci/(S.cols.length-1)*100):0;if(t.progress!==pr){t.progress=pr;ch=true;}}});});
   if(ch||window._pwNeedSave){window._pwNeedSave=false;_save();}
 }
 /* a stage is checked only when every sub-task in it is done; a stage with no sub-tasks is checked only while the task is past it (moving back removes the check) */
@@ -17438,7 +17439,7 @@ window.pwEditCard=function(taskId){
   var due=document.getElementById('pw-ep-due');if(due)due.value=task.deadline||'';
   // Progress
   var prog=document.getElementById('pw-ep-prog'),pv=document.getElementById('pw-ep-pv');
-  if(prog)prog.value=task.progress||0;if(pv)pv.textContent=(task.progress||0)+'%';
+  if(prog)prog.firstChild.style.width=(task.progress||0)+'%';if(pv)pv.textContent=(task.progress||0)+'% \u00b7 set by stage';
   // Tags, subtasks, desc
   _renderEPTags();
   _renderEPSubs();
@@ -17556,7 +17557,6 @@ window.pwSaveEP=function(){
   // Other fields
   var asgn=(document.getElementById('pw-ep-asgn')||{}).value;if(asgn!==undefined&&asgn!==task.assignee){var m=_mem(asgn);_la(task,'Assigned to '+(m?m.name:'Unassigned'));task.assignee=asgn;}
   var due=(document.getElementById('pw-ep-due')||{}).value;if(due!==undefined)task.deadline=due;
-  task.progress=parseInt((document.getElementById('pw-ep-prog')||{}).value||'0');
   task.tags=_epTags.slice();
   task.description=(document.getElementById('pw-ep-desc')||{}).value||'';
   window._pwEPDirty=false;
@@ -20290,7 +20290,7 @@ window.pwMoveTo=function(dest){
           </div>
           <div class="pw-ep-field">
             <label class="pw-ep-lbl">Progress &nbsp;<span id="pw-ep-pv" style="font-weight:700;color:var(--text2);font-size:var(--t-sm);text-transform:none;letter-spacing:0"></span></label>
-            <input type="range" min="0" max="100" id="pw-ep-prog" class="pw-ep-prog-row" style="width:100%;accent-color:#2ABFAA;cursor:pointer" oninput="document.getElementById('pw-ep-pv').textContent=this.value+'%'">
+            <div id="pw-ep-prog" style="height:8px;border-radius:4px;background:rgba(128,128,128,.22);overflow:hidden"><div style="height:100%;width:0;background:#2ABFAA;transition:width .2s"></div></div>
           </div>
         </div>
         <div class="pw-ep-tags-sec">
