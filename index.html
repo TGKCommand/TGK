@@ -2725,6 +2725,11 @@ html:not([data-theme="dark"]) #view-launch .sidebar .ref-chip.sel{color:var(--te
 .cx-tile{padding:12px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .cx-tile .cx-v{font-size:32px;line-height:1.1;color:var(--text);display:flex;align-items:center;gap:8px}
 .cx-tile .cx-s{font-size:13px;color:var(--text2)}
+.cx-tile .cx-stats{display:flex;gap:18px;margin:4px 0 2px;align-items:flex-end}
+.cx-tile .cx-stat{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cx-tile .cx-stat i{font-style:normal;font-size:30px;line-height:1;font-weight:300;color:var(--text)}
+.cx-tile .cx-stat i.hot{color:var(--orange,#e8731c);font-weight:600}
+.cx-tile .cx-stat span{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--text3,#8a95a0)}
 .cx-dot{width:10px;height:10px;border-radius:50%;background:#2cbcb4;flex:none}.cx-dot.bad{background:#b42318}.cx-dot.wait{background:#e8731c}
 .cx-tile button.cx-link{align-self:flex-start;margin-top:4px;background:none!important;border:0!important;padding:0!important;color:var(--teal-dark)!important;font-size:13px!important;font-weight:700!important;text-decoration:underline;cursor:pointer;text-transform:none;letter-spacing:0}
 /* header search */
@@ -3201,6 +3206,8 @@ html.cx-sopen #cx-search-close{display:inline-flex;align-items:center;background
 .aig-costume{position:absolute;left:50%;top:-17px;transform:translateX(-50%) rotate(-4deg);pointer-events:none;z-index:3;line-height:0}
 </style>
 <style id="tgk-dark-readability">
+html[data-theme="dark"] body #cc-breadcrumb #cc-bc-label,html[data-theme="dark"] body #cc-breadcrumb .cc-bc-jump,html[data-theme="dark"] body #cc-breadcrumb .cc-bc-home{color:#eef1f4!important}
+html[data-theme="dark"] body #cc-breadcrumb .cc-bc-btn{color:#ff8a80!important}
 /* DARK MODE: one centred crest (the dark shorthand background was resetting no-repeat, so it tiled), solid dark Projects pages, readable fields */
 html[data-theme="dark"] body{background-repeat:no-repeat!important;background-attachment:fixed!important;background-position:center 44%!important;background-size:min(640px,86vw) auto!important;background-color:#0f1113!important}
 html[data-theme="dark"] body #view-projects{background:rgba(15,17,19,.82)!important}
@@ -30581,7 +30588,7 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
       return page(0).then(function (t) { try { localStorage.setItem('tgk_cc_total_orders', JSON.stringify({ at: Date.now(), n: t })); } catch (e) {} return t; });
     }
     var wk = new Date(Date.now() - 7 * 864e5).toISOString();
-    Promise.all([orders('&status=ilike.open'), orders('&status=ilike.open&on_hold=eq.true'), totalOrders(), sbFetch('/rest/v1/sales?select=id,order_number,created_at&created_at=gte.' + encodeURIComponent(wk) + '&limit=5000')]).then(function (res) {
+    Promise.all([orders('&fulfillment_status=ilike.open'), orders('&fulfillment_status=ilike.on%20hold'), Promise.resolve(0), sbFetch('/rest/v1/sales?select=id,order_number,created_at&created_at=gte.' + encodeURIComponent(wk) + '&limit=5000')]).then(function (res) {
       var t0 = startOfToday();
       ORD = { open: res[0], held: res[1], total: res[2], today: distinct((res[3] || []).filter(function (r) { return new Date(r.created_at).getTime() >= t0; })) };
       paintStrip();
@@ -30591,15 +30598,15 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
     var cfg = window._shp && window._shp.cfg;
     var link = !cfg ? ['Checking...', 'wait', 'Contacting Shopify', ''] : cfg.ok ? ['Connected', '', esc(cfg.store || ''), ''] : ['Not connected', 'bad', 'Connect Shopify to see live data', '<button type="button" class="cx-link" data-cx="setup">Connect Shopify</button>'];
     var mw;
-    if (!MW) mw = tile('My work', '-', 'Loading...', '');
-    else if (MW.nolink) mw = tile('My work', '-', 'Your login is not linked to a team member yet', '');
-    else if (MW.err) mw = tile('My work', '-', 'Could not read Project Workflow', '');
+    if (!MW) mw = tile('Workflow - My Work', '-', 'Loading...', '');
+    else if (MW.nolink) mw = tile('Workflow - My Work', '-', 'Your login is not linked to a team member yet', '');
+    else if (MW.err) mw = tile('Workflow - My Work', '-', 'Could not read Project Workflow', '');
     else {
       var tot = MW.subs + MW.stages, bits = [];
       bits.push(MW.subs + ' sub-task' + (MW.subs === 1 ? '' : 's')); bits.push(MW.stages + ' stage' + (MW.stages === 1 ? '' : 's'));
       if (MW.overdue) bits.push('<span style="color:#f26b5b;font-weight:700">' + MW.overdue + ' overdue</span>');
       var nxt = MW.next ? '<div class="cx-s" style="margin-top:4px">Next: <b>' + esc(MW.next) + '</b>' + (MW.nextTask ? ' &middot; ' + esc(MW.nextTask) : '') + '</div>' : '';
-      mw = tile('My work', String(tot), tot ? bits.join(' &middot; ') : 'Nothing assigned to you right now', '', nxt + '<button type="button" class="cx-link" data-cx="mine">Open my work</button>');
+      mw = tile('Workflow - My Work', String(tot), tot ? bits.join(' &middot; ') : 'Nothing assigned to you right now', '', nxt + '<button type="button" class="cx-link" data-cx="mine">Open my work</button>');
     }
     function ago(ms) { var m = Math.max(0, Math.round(ms / 6e4)); if (m < 60) return (m || 1) + 'm'; var h = Math.round(m / 60); if (h < 48) return h + 'h'; return Math.round(h / 24) + 'd'; }
     var su;
@@ -30615,8 +30622,10 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
       if (SUP.newest && SUP.open > 1) ex += '<div class="cx-s" style="margin-top:3px">Newest: ' + ago(SUP.newest.age) + ' ago</div>';
       su = tile('Support', String(SUP.open), bits2.join(''), '', ex + '<button type="button" class="cx-link" data-cx="support">Open Support</button>');
     }
+    function stat(v, l, hot) { return '<div class="cx-stat"><i' + (hot ? ' class="hot"' : '') + '>' + v + '</i><span>' + l + '</span></div>'; }
     var er = !ORD ? tile('ERP', '-', 'Loading...', '') : ORD.err ? tile('ERP', '-', 'Could not read orders', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>')
-      : tile('ERP', String(ORD.open), 'open order' + (ORD.open === 1 ? '' : 's') + ' &middot; ' + ORD.held + ' held &middot; ' + ORD.total.toLocaleString() + ' total', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>');
+      : '<div class="cx-tile"><b>ERP</b><div class="cx-stats">' + stat(ORD.open, 'Awaiting fulfillment', ORD.open > 0) + stat(ORD.held, 'On hold', ORD.held > 0) + '</div>'
+        + '<div class="cx-s">' + ORD.today + ' new order' + (ORD.today === 1 ? '' : 's') + ' today</div><button type="button" class="cx-link" data-cx="erp">Open ERP</button></div>';
     return mw + su + er + tile('Shopify connection', link[0], link[2], link[1], link[3]);
   }
   function paintStrip() { var h = $('cx-today'); if (h) h.innerHTML = stripHtml(); }
