@@ -18995,6 +18995,46 @@ window.pwFilterPri=function(p){_filters.priority=_filters.priority===p?null:p;pw
 window.pwFilterMine=function(){var me=_myId();if(!me){alert('Your login is not linked to a team member yet, so I cannot tell which work is yours. Use the initials chips to filter instead.');return;}_filters.assignee=_filters.assignee===me?null:me;pwRenderBoard();};
 window.pwFilterAv=function(a){_filters.assignee=_filters.assignee===a?null:a;pwRenderBoard();};
 window.pwFilterTag=function(t){_filters.tag=_filters.tag===t?null:t;pwRenderBoard();};
+/* ── My Work: the numbers behind the home-screen tile, and the board it opens (every stage, only your items) ── */
+function _mwCalc(C,me){
+  var out={subs:0,stages:0,overdue:0,next:'',nextTask:'',per:{}},today=new Date().toISOString().slice(0,10);
+  ((C&&C.boards)||[]).forEach(function(b){
+    var d=b.data;if(!d||!d.cols||!d.tasks)return;var n=0;
+    d.cols.forEach(function(col){(col.tasks||[]).forEach(function(id){
+      var t=d.tasks[id];if(!t)return;
+      var owners=t.stageOwners||{},ownerId=owners[col.id]||'';
+      var open=(t.subtasks||[]).filter(function(x){return x.stage===col.id&&!x.done;});
+      var mineSubs=open.filter(function(x){return (x.assignee||'')===me||(!x.assignee&&!ownerId&&col.responsible===me);});
+      var iOwn=(ownerId===me)||(!ownerId&&col.responsible===me&&!open.some(function(x){return x.assignee;}));
+      var stageTodo=iOwn&&(open.length>0||!(t.subtasks||[]).some(function(x){return x.stage===col.id;}));
+      var mine=mineSubs.length||stageTodo||t.assignee===me;
+      if(!mine)return;
+      n++;out.subs+=mineSubs.length;if(stageTodo)out.stages++;
+      if(t.deadline&&t.deadline<today&&(t.progress||0)<100)out.overdue++;
+      if(!out.next){if(mineSubs.length){out.next=mineSubs[0].title;out.nextTask=t.title||'';}else if(stageTodo){out.next=col.name;out.nextTask=t.title||'';}}
+    });});
+    out.per[b.id]=n;
+  });
+  return out;
+}
+window.pwMyWork=function(){
+  return Promise.resolve(_team.length?0:_loadTeam()).then(function(){
+    var me=_myId();if(!me)return{nolink:true};
+    return sbFetch('/rest/v1/workspace?id=eq.tgk_projects_data&select=data&limit=1').then(function(rows){
+      var raw=rows&&rows[0]&&rows[0].data;
+      return _mwCalc(raw&&Array.isArray(raw.boards)?raw:_gc(),me);
+    }).catch(function(){return _mwCalc(_gc(),me);});
+  });
+};
+window.pwOpenMyWork=function(){window._pwWantMine=true;showView('projects');};
+function _pwGoMine(){
+  var me=_myId(),C=_gc();if(!me)return false;
+  var calc=_mwCalc(C,me),best=null,top=-1;
+  C.boards.forEach(function(b){var n=calc.per[b.id]||0;if(n>top||(n===top&&b.id==='b_prod')){top=n;best=b;}});
+  if(!best)return false;
+  C.active=best.id;_filters.assignee=me;_filters.priority=null;_filters.tag=null;
+  pwOpenSub('all');return true;
+}
 
 /* ── BOM CSV EXPORT ──────────────────────────────────────── */
 window.pwExportBOM=function(){
@@ -19736,6 +19776,7 @@ window.pwSetMemberRole = function(id, role){
 function _hexA(h,a){h=String(h||'#2ABFAA').replace('#','');if(h.length===3)h=h[0]+h[0]+h[1]+h[1]+h[2]+h[2];var r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);return'rgba('+r+','+g+','+b+','+a+')';}
 
 window.pwShowDash=function(){
+  if(window._pwWantMine){window._pwWantMine=false;if(_pwGoMine()){_updateBell();return;}}
   var C=_gc();C.active='';_subSel='all';_selMode=false;_sel={};
   _closePanels();_show('pw-dash');pwRenderDash();
 };
@@ -30489,22 +30530,45 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
   function tile(label, value, sub, dot, extra) {
     return '<div class="cx-tile"><b>' + label + '</b><div class="cx-v">' + (dot ? '<span class="cx-dot ' + dot + '" aria-hidden="true"></span>' : '') + value + '</div><div class="cx-s">' + sub + '</div>' + (extra || '') + '</div>';
   }
+  /* personal + live tiles: My work (from Project Workflow), Support tickets, ERP orders */
+  var MW = null, SUP = null, ORD = null;
+  var CLOSED_T = /^(closed|resolved|solved|done|archived|complete|completed|spam|merged|cancelled|canceled)$/i;
+  var CLOSED_O = /^(shipped|fulfilled|complete|completed|delivered|cancelled|canceled|closed|refunded|void|archived)$/i;
+  function startOfToday() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function loadTiles() {
+    if (typeof window.pwMyWork === 'function') window.pwMyWork().then(function (r) { MW = r; paintStrip(); }, function () { MW = { err: 1 }; paintStrip(); });
+    else { MW = { err: 1 }; paintStrip(); }
+    if (typeof sbFetch !== 'function') return;
+    sbFetch('/rest/v1/tickets?select=id,status,is_live_chat&order=created_at.desc&limit=1000').then(function (rows) {
+      var open = (rows || []).filter(function (r) { return !CLOSED_T.test(String(r.status || '')); });
+      SUP = { open: open.filter(function (r) { return !r.is_live_chat; }).length, chats: open.filter(function (r) { return r.is_live_chat; }).length };
+      paintStrip();
+    }).catch(function () { SUP = { err: 1 }; paintStrip(); });
+    sbFetch('/rest/v1/sales?select=id,status,created_at&order=created_at.desc&limit=1000').then(function (rows) {
+      rows = rows || []; var t0 = startOfToday();
+      ORD = { open: rows.filter(function (r) { return !CLOSED_O.test(String(r.status || '')); }).length, today: rows.filter(function (r) { return new Date(r.created_at).getTime() >= t0; }).length };
+      paintStrip();
+    }).catch(function () { ORD = { err: 1 }; paintStrip(); });
+  }
   function stripHtml() {
-    var CAT = window._wtCat || { parts: [], at: 0, loading: false, scanned: 0, err: '' };
     var cfg = window._shp && window._shp.cfg;
-    function n(f) { return CAT.parts.filter(function (p) { return p.format === f; }).length; }
-    var legacy = n('legacy'), empty = n('empty'), good = n('tgk'), have = !!(CAT.at || CAT.loading);
-    var more = CAT.loading ? '+' : '', needV = have ? String(legacy + empty) + more : '-', partsV = have ? String(CAT.parts.length) + more : '-';
-    var needS, partsS;
-    if (CAT.loading) { needS = partsS = 'Scanning... ' + CAT.scanned + ' so far'; }
-    else if (CAT.at) { needS = legacy + ' in the old format, ' + empty + ' missing a description'; partsS = good + ' use the TGK template'; }
-    else if (cfg && cfg.ok) { needS = partsS = CAT.err ? 'Could not read the catalog. Try again.' : 'Scan has not run yet'; }
-    else if (cfg) { needS = partsS = 'Connect Shopify first'; }
-    else { needS = partsS = 'Checking Shopify...'; }
-    var month = backups().filter(function (b) { return Date.now() - new Date(b.at).getTime() < 30 * 864e5; }).length;
     var link = !cfg ? ['Checking...', 'wait', 'Contacting Shopify', ''] : cfg.ok ? ['Connected', '', esc(cfg.store || ''), ''] : ['Not connected', 'bad', 'Connect Shopify to see live data', '<button type="button" class="cx-link" data-cx="setup">Connect Shopify</button>'];
-    var review = (CAT.at && legacy + empty) ? '<button type="button" class="cx-link" data-cx="hub">Review them</button>' : '';
-    return tile('Parts to update', needV, needS, '', review) + tile('Live on Shopify', partsV, partsS) + tile('Edited in 30 days', String(month), month ? 'Saved from this app' : 'No edits yet') + tile('Shopify connection', link[0], link[2], link[1], link[3]);
+    var mw;
+    if (!MW) mw = tile('My work', '-', 'Loading...', '');
+    else if (MW.nolink) mw = tile('My work', '-', 'Your login is not linked to a team member yet', '');
+    else if (MW.err) mw = tile('My work', '-', 'Could not read Project Workflow', '');
+    else {
+      var tot = MW.subs + MW.stages, bits = [];
+      bits.push(MW.subs + ' sub-task' + (MW.subs === 1 ? '' : 's')); bits.push(MW.stages + ' stage' + (MW.stages === 1 ? '' : 's'));
+      if (MW.overdue) bits.push('<span style="color:#f26b5b;font-weight:700">' + MW.overdue + ' overdue</span>');
+      var nxt = MW.next ? '<div class="cx-s" style="margin-top:4px">Next: <b>' + esc(MW.next) + '</b>' + (MW.nextTask ? ' &middot; ' + esc(MW.nextTask) : '') + '</div>' : '';
+      mw = tile('My work', String(tot), tot ? bits.join(' &middot; ') : 'Nothing assigned to you right now', '', nxt + '<button type="button" class="cx-link" data-cx="mine">Open my work</button>');
+    }
+    var su = !SUP ? tile('Support', '-', 'Loading...', '') : SUP.err ? tile('Support', '-', 'Could not read tickets', '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>')
+      : tile('Support', String(SUP.open), 'open ticket' + (SUP.open === 1 ? '' : 's') + (SUP.chats ? ' &middot; ' + SUP.chats + ' live chat' + (SUP.chats === 1 ? '' : 's') + ' waiting' : ''), '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>');
+    var er = !ORD ? tile('ERP', '-', 'Loading...', '') : ORD.err ? tile('ERP', '-', 'Could not read orders', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>')
+      : tile('ERP', String(ORD.open), 'open order' + (ORD.open === 1 ? '' : 's') + ' &middot; ' + ORD.today + ' new today', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>');
+    return mw + su + er + tile('Shopify connection', link[0], link[2], link[1], link[3]);
   }
   function paintStrip() { var h = $('cx-today'); if (h) h.innerHTML = stripHtml(); }
   function mountStrip() {
@@ -30514,7 +30578,9 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
     d.addEventListener('click', function (e) {
       var b = e.target.closest('[data-cx]'); if (!b) return;
       if (b.getAttribute('data-cx') === 'setup' && window.shpSetupHelp) window.shpSetupHelp();
-      if (b.getAttribute('data-cx') === 'hub') { showView('launch'); showLaunchSub('hub'); }
+      if (b.getAttribute('data-cx') === 'mine' && window.pwOpenMyWork) window.pwOpenMyWork();
+      if (b.getAttribute('data-cx') === 'support' && typeof openSupportCenter === 'function') openSupportCenter();
+      if (b.getAttribute('data-cx') === 'erp' && typeof openERP === 'function') openERP();
     });
     paintStrip();
   }
@@ -30523,8 +30589,8 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
   var tries = 0;
   function maybeScan() {
     var v = $('view-home'); if (!v || !v.classList.contains('active')) return;
-    if (!signedIn() || typeof window.wtCatLoad !== 'function') { if (tries++ < 40) setTimeout(maybeScan, 750); return; }
-    var p = window.wtCatLoad(false); paintStrip(); if (p && p.then) p.then(paintStrip, paintStrip);
+    if (!signedIn() || typeof sbFetch !== 'function') { if (tries++ < 40) setTimeout(maybeScan, 750); return; }
+    loadTiles(); if (!window._cxTilesTimer) window._cxTilesTimer = setInterval(function () { var h = $('view-home'); if (h && h.classList.contains('active') && signedIn()) loadTiles(); }, 60000);
   }
 
   /* ---------------------------------------------------------------- search */
