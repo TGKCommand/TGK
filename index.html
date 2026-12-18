@@ -3205,6 +3205,21 @@ html.cx-sopen #cx-search-close{display:inline-flex;align-items:center;background
 <style id="tgk-v73-aig">
 .aig-costume{position:absolute;left:50%;top:-17px;transform:translateX(-50%) rotate(-4deg);pointer-events:none;z-index:3;line-height:0}
 </style>
+<style id="pw-launch-css">
+.pw-lch{max-width:760px}
+.pw-lch-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:15px}
+.pw-lch-sku{font-size:12px;padding:3px 10px;border-radius:6px;background:rgba(128,128,128,.18)}
+.pw-lch-pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:6px}
+.pw-lch-pill.ok{background:rgba(0,168,126,.18);color:#00A87E}.pw-lch-pill.warn{background:rgba(224,123,40,.2);color:#E07B28}
+.pw-lch-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid rgba(128,128,128,.28)}
+.pw-lch-ic{width:26px;text-align:center;font-size:20px;font-weight:700;flex:none}
+.pw-lch-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.pw-lch-t b{font-size:14px}.pw-lch-t small{font-size:12px;opacity:.7}
+.pw-lch-btn{height:30px;padding:0 12px;border-radius:6px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit;font:600 12px var(--font,inherit);cursor:pointer;white-space:nowrap}
+.pw-lch-btn:hover{border-color:#2ABFAA}
+.pw-lch-chk{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 0 4px 38px;cursor:pointer}
+.pw-lch-warn{margin-top:8px;padding:10px 12px;border-radius:6px;background:rgba(224,123,40,.16);color:#E07B28;font-size:13px;font-weight:600}
+.pw-lch-note{margin-top:10px;font-size:12px;opacity:.6}
+</style>
 <style id="tgk-dark-readability">
 html[data-theme="dark"] body #cc-breadcrumb #cc-bc-label,html[data-theme="dark"] body #cc-breadcrumb .cc-bc-jump,html[data-theme="dark"] body #cc-breadcrumb .cc-bc-home{color:#eef1f4!important}
 html[data-theme="dark"] body #cc-breadcrumb .cc-bc-btn{color:#ff8a80!important}
@@ -17025,6 +17040,11 @@ function _migrate(raw){
     raw.boards.forEach(function(b){
       Object.keys((b.data&&b.data.tasks)||{}).forEach(function(k){var tk=b.data.tasks[k];if(tk&&'activities' in tk){delete tk.activities;window._pwNeedSave=true;}});
       if(b.data&&b.data.tasks&&!b.pLow){Object.keys(b.data.tasks).forEach(function(k){var tk=b.data.tasks[k];if(tk&&tk.priority==='medium')tk.priority='low';});b.pLow=true;window._pwNeedSave=true;}
+      if(b.data&&b.data.cols&&!b.fitStage){
+        var _fc=b.data.cols;
+        if(!_fc.some(function(c){return /fitment/i.test(c.name||'');})&&_fc.length>=3){_fc.splice(_fc.length-1,0,{id:'c_fitment',name:'Fitment',color:'#8E6CEF',responsible:'',tasks:[]});}
+        b.fitStage=true;window._pwNeedSave=true;
+      }
       b.id=b.id||_uid();b.name=b.name||'Untitled';b.icon=b.icon||'&#128203;';b.color=b.color||'#2ABFAA';b.desc=b.desc||'';
       if(!b.data||!b.data.cols||!b.data.tasks)b.data=_blankData();
     });
@@ -17074,6 +17094,7 @@ function _def(){
     {id:'c3',name:'Prototype',      color:'#E07B28',responsible:'',tasks:['t4']},
     {id:'c4',name:'BOM & Sourcing', color:'#2ABFAA',responsible:'',tasks:['t5']},
     {id:'c5',name:'SKU Ready',      color:'#00875A',responsible:'',tasks:['t6']},
+    {id:'c_fitment',name:'Fitment',  color:'#8E6CEF',responsible:'',tasks:[]},
     {id:'c6',name:'Launched',       color:'#172B4D',responsible:'',tasks:['t7']}
   ],tasks:{
     t1:{id:'t1',title:'Source turbo manifold gaskets',priority:'high',assignee:'',tags:['Parts','Engine'],deadline:'2026-07-15',progress:0,description:'',logs:[],vehicle:{},files:[],subtasks:[],customTabs:[]},
@@ -17175,6 +17196,74 @@ function _stageDone(task,colId,i,curIdx){
   return i<curIdx;
 }
 /* a stage counts as checked when the task has passed it (or it sits before the current stage) */
+/* ── Launch panel: is the Finished SKU in the ERP, live on the website, and done in Fitment? ── */
+var _LCH={};
+/* Fitment: rows in the Fitment tool's own "fitments" table for this SKU (part number, variant SKU, or its product handle) */
+function _fitCount(sku){
+  var apiKey=(typeof TGK_SB_JWT!=='undefined')?TGK_SB_JWT:TGK_SB_KEY,token=null;
+  try{var s0=JSON.parse(localStorage.getItem('tgk_cc_session')||'{}');if(s0&&s0.access_token)token=s0.access_token;}catch(e){}
+  var hdr={'apikey':apiKey,'Authorization':'Bearer '+(token||apiKey),'Prefer':'count=exact','Range-Unit':'items','Range':'0-0'};
+  var base=TGK_SB_URL+'/rest/v1/',q=encodeURIComponent(sku);
+  function total(r){if(!r.ok)throw new Error('HTTP '+r.status);var cr=r.headers.get('content-range')||'';var m=cr.match(/\/(\d+)$/);return r.json().then(function(b){return m?parseInt(m[1],10):(Array.isArray(b)?b.length:0);});}
+  return fetch(base+'fitments?select=id&or=(pn.eq.'+q+',variant_sku.eq.'+q+')',{headers:hdr}).then(total).then(function(n){
+    if(n>0)return n;
+    return fetch(base+'fit_products?select=handle&sku=eq.'+q+'&limit=1',{headers:hdr}).then(function(r){return r.ok?r.json():[];}).then(function(rows){
+      if(!rows||!rows.length||!rows[0].handle)return 0;
+      return fetch(base+'fitments?select=id&handle=eq.'+encodeURIComponent(rows[0].handle),{headers:hdr}).then(total);
+    });
+  });
+}
+function _launchCheck(taskId,force){
+  var S=_gs(),t=S.tasks[taskId]||(_sd&&_sd.id===taskId?_sd:null),sku=_fskuNorm(t&&t.finishedSku),c=_LCH[taskId];
+  if(!force&&c&&c.sku===sku&&Date.now()-c.at<60000)return c;
+  var rec={sku:sku,at:Date.now(),erp:{s:'wait'},web:{s:'wait'},fit:{s:'wait'}};_LCH[taskId]=rec;
+  if(!sku){rec.erp={s:'no'};rec.web={s:'no'};rec.fit={s:'no'};rec.p=Promise.resolve(rec);return rec;}
+  var pe=_erpFetchPart(sku).then(function(r){rec.erp=r?{s:'ok',note:(r.description||'Found in the ERP')}:{s:'no'};}).catch(function(){rec.erp={s:'err',note:'Could not reach the ERP'};});
+  var pf=_fitCount(sku).then(function(n){rec.fit=n>0?{s:'ok',note:n+' fitment'+(n===1?'':'s')+' attached to this SKU'}:{s:'no'};}).catch(function(){rec.fit={s:'err',note:'Could not read the Fitment tool data'};});
+  var pw=(async function(){
+    try{
+      if(!window.shpEnsureStatus||!window.shpCall){rec.web={s:'err',note:'Shopify link is not loaded'};return;}
+      var cfg=await window.shpEnsureStatus();if(!cfg||!cfg.ok){rec.web={s:'err',note:'Shopify is not connected'};return;}
+      var j=await window.shpCall({action:'search',query:sku}),hit=(j.products||[]).filter(function(p){return(p.skus||[]).some(function(x){return _fskuNorm(x)===sku;});})[0];
+      if(!hit)rec.web={s:'no',note:'No Shopify product has this SKU'};
+      else if(String(hit.status||'').toUpperCase()==='ACTIVE')rec.web={s:'ok',note:'Live: '+(hit.title||'product')};
+      else rec.web={s:'no',note:'On Shopify but not live ('+String(hit.status||'draft').toLowerCase()+')'};
+    }catch(e){rec.web={s:'err',note:e.message||'Could not check Shopify'};}
+  })();
+  rec.p=Promise.all([pe,pw,pf]).then(function(){if(_dtab==='launch'&&_dtid===taskId&&_sd&&document.getElementById('pw-dpane'))_renderPane();return rec;});
+  return rec;
+}
+function _launchMissing(t,r){
+  var sku=_fskuNorm(t&&t.finishedSku);if(!sku)return['the Finished SKU is not set'];
+  var m=[];if(r&&r.erp&&r.erp.s==='no')m.push('SKU not in the ERP');if(r&&r.web&&r.web.s==='no')m.push('not live on the website');if(!(t.launch&&t.launch.fitDone)&&!(r&&r.fit&&(r.fit.s==='ok'||r.fit.s==='err')))m.push('no fitment for this SKU');return m;
+}
+function _lchToast(msg){var d=document.getElementById('pw-lch-toast');if(!d){d=document.createElement('div');d.id='pw-lch-toast';d.style.cssText='position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#8a5a00;color:#fff;padding:10px 16px;border-radius:6px;font:600 13px/1.35 system-ui,sans-serif;z-index:100001;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.3)';document.body.appendChild(d);}d.textContent=msg;d.style.display='block';clearTimeout(d._h);d._h=setTimeout(function(){d.style.display='none';},7000);}
+/* warn only: moving into the last stage with something not ready shows a heads-up and logs it, but the move still happens */
+function _launchWarn(taskId,toColId){
+  var S=_gs(),last=S.cols[S.cols.length-1];if(!last||last.id!==toColId||S.cols.length<3)return;
+  var t=S.tasks[taskId];if(!t)return;
+  var rec=_launchCheck(taskId,true);
+  rec.p.then(function(){var tt=_gs().tasks[taskId];if(!tt)return;var miss=_launchMissing(tt,rec);if(!miss.length)return;
+    _lchToast('Heads up: "'+(tt.title||'Task')+'" moved to '+last.name+' but '+miss.join(', ')+'.');
+    _la(tt,'Moved to '+last.name+' with: '+miss.join(', '));_save();});
+}
+window.pwLaunchRecheck=function(){if(_sd)_launchCheck(_sd.id,true);_renderPane();};
+window.pwLaunchFit=function(on){
+  if(!_sd)return;_sd.launch=_sd.launch||{};
+  var me=(typeof _mem==='function'&&typeof _myId==='function'&&_mem(_myId()))||null;
+  _sd.launch.fitDone=!!on;_sd.launch.fitBy=on?((me&&(me.name||me.email))||''):'';_sd.launch.fitAt=on?_now():'';
+  _la(_sd,on?'Fitment marked done':'Fitment marked not done');
+  _renderPane();pwDetF('launch');
+};
+window.pwLaunchOpen=function(which){
+  if(which==='erp'&&typeof openERP==='function')openERP();
+  else if(which==='web'&&typeof showView==='function')showView('launch');
+  else if(which==='fit'){
+    var sku=_sd&&_sd.finishedSku;try{if(sku&&navigator.clipboard)navigator.clipboard.writeText(sku);}catch(e){}
+    if(typeof openFitment==='function')openFitment();
+    if(sku)_lchToast('Finished SKU '+sku+' copied. Paste it into Fitment.');
+  }
+};
 var _fskuTimer=null;
 function _fskuNorm(v){return String(v||'').trim().toUpperCase().replace(/\s+/g,'');}
 function _fskuDup(sku,selfId){
@@ -17419,6 +17508,7 @@ function _drop(e){
   S.cols.forEach(function(c){c.tasks=c.tasks.filter(function(id){return id!==_dragId;});});
   if(col){var ix=ref.id?col.tasks.indexOf(ref.id):-1;if(ix<0)col.tasks.push(_dragId);else col.tasks.splice(ix,0,_dragId);}
   if(fromCol!==toCol){
+    _launchWarn(_dragId,toCol);
     var task=S.tasks[_dragId];if(task){_la(task,'Moved to '+(col?col.name:''));_createNotif(_dragId,task.title,toCol,col?col.name:'',(_gs().cols.find(function(c){return c.id===fromCol;})||{}).name||'');}
   }
   _dragId=null;_save();pwRenderBoard();
@@ -17519,6 +17609,7 @@ window.pwPipeMove=function(taskId,toColId){
   var toCol=S.cols.find(function(c){return c.id===toColId;});if(!toCol)return;
   S.cols.forEach(function(c){c.tasks=c.tasks.filter(function(id){return id!==taskId;});});
   toCol.tasks.push(taskId);
+  _launchWarn(taskId,toColId);
   var task=S.tasks[taskId];
   if(task){
     _la(task,'Stage: "'+fromName+'" \u2192 "'+toCol.name+'"');
@@ -17808,7 +17899,7 @@ function _renderDet(){
   var asnOpts='<option value="" style="background:#2a2d30">Unassigned</option>'+_team.map(function(m){return'<option value="'+m.id+'"'+(m.id===t.assignee?' selected':'')+' style="background:#2a2d30">'+_esc(m.name)+'</option>';}).join('');
 
   // ── Tabs ──────────────────────────────────────────────────
-var updates=t.updates||[];var tabDefs=[{id:'description',label:'Description'},{id:'updates',label:'Updates'+(updates.length?' ('+updates.length+')':'')},{id:'subtasks',label:'Sub-tasks'+(subs.length?' ('+sdone+'/'+subs.length+')':'')},{id:'bom',label:'BOM'+(bom.length?' ('+bom.length+')':'')},{id:'sku',label:'SKU'},{id:'bundle',label:'Bundle'+(_isBundle(t)?' \u2713':'')},{id:'blocked',label:'Blocked By'+((t.blockedBy&&t.blockedBy.length)?' ('+t.blockedBy.length+')':'')},{id:'vehicle',label:'Vehicle'},{id:'files',label:'Files'+(files.length?' ('+files.length+')':'')}];
+var updates=t.updates||[];var tabDefs=[{id:'description',label:'Description'},{id:'updates',label:'Updates'+(updates.length?' ('+updates.length+')':'')},{id:'subtasks',label:'Sub-tasks'+(subs.length?' ('+sdone+'/'+subs.length+')':'')},{id:'bom',label:'BOM'+(bom.length?' ('+bom.length+')':'')},{id:'sku',label:'SKU'},{id:'bundle',label:'Bundle'+(_isBundle(t)?' \u2713':'')},{id:'launch',label:'Launch'},{id:'blocked',label:'Blocked By'+((t.blockedBy&&t.blockedBy.length)?' ('+t.blockedBy.length+')':'')},{id:'vehicle',label:'Vehicle'},{id:'files',label:'Files'+(files.length?' ('+files.length+')':'')}];
   (t.customTabs||[]).forEach(function(ct){tabDefs.push({id:ct.id,label:ct.name});});
   tabDefs.push({id:'__new',label:'+'});
   var tabsHtml=tabDefs.map(function(tb){return'<button class="oo-tab'+(tb.id===_dtab?' on':'')+'" onclick="pwDTab(\''+tb.id+'\',this)">'+_esc(tb.label)+'</button>';}).join('');
@@ -17908,6 +17999,7 @@ window.pwDetPipeMove=function(taskId,toColId){
   var toCol=S.cols.find(function(c){return c.id===toColId;});if(!toCol)return;
   S.cols.forEach(function(c){c.tasks=c.tasks.filter(function(id){return id!==taskId;});});
   toCol.tasks.push(taskId);
+  _launchWarn(taskId,toColId);
   var task=S.tasks[taskId];
   if(task){
     _la(task,'Stage: "'+fromName+'" \u2192 "'+toCol.name+'"');
@@ -18031,6 +18123,21 @@ function _renderPane(){
         +'<button class="oo-sub-add" onclick="pwBundleAdd()">+ Add another SKU</button>'
         +'<div class="pw-bun-sum" id="pw-bun-sum" style="'+(bi.length?'':'display:none')+'">'+(t.finishedSku?'<b>'+_esc(t.finishedSku)+'</b> = ':'')+bi.map(function(x){return _esc(x.qty+' \u00d7 '+x.sku);}).join(' + ')+'</div>';
     }
+  }
+  else if(_dtab==='launch'){
+    var lc=_launchCheck(t.id),sku0=_fskuNorm(t.finishedSku),LD=t.launch||{};
+    function _lrow(icon,col,title,note,btn){return '<div class="pw-lch-row"><span class="pw-lch-ic" style="color:'+col+'">'+icon+'</span><div class="pw-lch-t"><b>'+title+'</b><small>'+note+'</small></div>'+btn+'</div>';}
+    function _lst(r,okNote,noNote){if(!sku0)return['\u25CB','#97A0AF','Set the Finished SKU first'];if(!r||r.s==='wait')return['\u22EF','#97A0AF','Checking...'];if(r.s==='ok')return['\u2713','#00A87E',r.note||okNote];if(r.s==='err')return['!','#E07B28',r.note||'Could not check right now'];return['\u25CB','#E07B28',r.note||noNote];}
+    var e1=_lst(lc.erp,'Found in the ERP','Not found in the ERP yet'),e2=_lst(lc.web,'Live on Shopify','Not live on Shopify yet');
+    var e3=_lst(lc.fit,'Fitment found','No vehicles attached in the Fitment tool yet'),fitOk=!!LD.fitDone||(sku0&&lc.fit&&lc.fit.s==='ok');
+    var miss=_launchMissing(t,lc);
+    h='<div class="pw-lch"><div class="pw-lch-hd"><b>Launch</b><span class="pw-lch-sku">'+(t.finishedSku?'Finished SKU: '+_esc(t.finishedSku):'No Finished SKU yet')+'</span><span style="flex:1"></span><span class="pw-lch-pill'+(miss.length?' warn':' ok')+'">'+(miss.length?(3-miss.length<0?0:3-miss.length)+' of 3 ready':'All 3 ready')+'</span><button class="pw-lch-btn" onclick="pwLaunchRecheck()">Re-check</button></div>'
+      +_lrow(e1[0],e1[1],'SKU in ERP',_esc(e1[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'erp\')">Open ERP</button>')
+      +_lrow(e2[0],e2[1],'Website',_esc(e2[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'web\')">Open Product Pages</button>')
+      +_lrow(fitOk?'\u2713':e3[0],fitOk?'#00A87E':e3[1],'Fitment',LD.fitDone&&!(lc.fit&&lc.fit.s==='ok')?('Marked done'+(LD.fitBy?' by '+_esc(LD.fitBy):'')+' by hand'):_esc(e3[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'fit\')">Open Fitment</button>')
+      +'<label class="pw-lch-chk"><input type="checkbox" '+(LD.fitDone?'checked ':'')+'onchange="pwLaunchFit(this.checked)"> Mark fitment done by hand (only if the check above cannot see it)</label>'
+      +(miss.length?'<div class="pw-lch-warn">Not ready: '+_esc(miss.join(', '))+'. You can still move this task to the last stage, but it will be flagged.</div>':'')
+      +'<div class="pw-lch-note">All three statuses are read from the tools themselves. Nothing here changes the ERP, Shopify or Fitment.</div></div>';
   }
   else if(_dtab==='blocked'){
     var S=_gs(),bl=t.blockedBy||[];
@@ -18728,6 +18835,7 @@ function _autoCommit(){
       if(nc.responsible&&nc.responsible!==_myId()){var _rm=_mem(nc.responsible);if(_rm)_createNotif(_sd.id,_sd.title,nc.id,'Card entered your stage: '+nc.name,'');}
       // Notify watchers of stage change
       _notifyWatchers(_sd,'Stage changed to: '+nc.name);
+      _launchWarn(_sd.id,nc.id);
     }
     delete taskCopy._sc;delete _sd._sc;
   }
