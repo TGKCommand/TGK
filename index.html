@@ -16952,38 +16952,26 @@ function _defContainer(){
   return{boards:[{id:'b_prod',name:'Product Development',icon:'&#128295;',color:'#2ABFAA',desc:'New product development pipeline \u2014 concept to launch.',data:_def()}],active:''};
 }
 /* Accept both the old single-board shape and the new container shape. */
-/* one-time: drop the old default sub-tasks. Removes only unchecked ones that still look like a default (same title as a
-   template/stage default, and not re-assigned to someone else); anything checked, assigned differently or typed by hand stays.
-   What was removed is kept in localStorage 'tgk_pw_purged_backup' in case something needs to come back. */
-var _PW_OLD_DEFAULTS=['Define specs & requirements','Source samples','Test fit','Create product listing','Document current spec','Identify improvements','Test revised version','Get quotes from 3+ suppliers','Compare samples','Update BOM with new pricing'];
-function _pwPurgeDefaults(raw){
-  var gone=[];
-  if(!raw._dfPurged){
-    var defs={};
-    _PW_OLD_DEFAULTS.forEach(function(t){defs[t.toLowerCase()]=[''];});
-    raw.boards.forEach(function(b){((b.data||{}).cols||[]).forEach(function(c){(c.subtasks||[]).forEach(function(x){
-      var t=String(typeof x==='string'?x:(x&&x.title)||'').trim().toLowerCase(),a=typeof x==='string'?'':((x&&x.assignee)||'');
-      if(t){defs[t]=defs[t]||[''];if(defs[t].indexOf(a)<0)defs[t].push(a);}
-    });});});
-    raw.boards.forEach(function(b){var T=(b.data||{}).tasks||{};Object.keys(T).forEach(function(id){
-      var t=T[id];if(!Array.isArray(t.subtasks))return;
-      t.subtasks=t.subtasks.filter(function(x){
-        var d=defs[String(x.title||'').trim().toLowerCase()];
-        if(!x.done&&d&&d.indexOf(x.assignee||'')>=0){gone.push({board:b.id,task:id,sub:x});return false;}
-        return true;
-      });
-    });});
-    raw._dfPurged=1;
-    window._pwNeedSave=true;
-    if(gone.length){try{var o=JSON.parse(localStorage.getItem('tgk_pw_purged_backup')||'[]');localStorage.setItem('tgk_pw_purged_backup',JSON.stringify(o.concat(gone)));}catch(e){}}
+/* Restores the sub-tasks an earlier version removed (kept in localStorage 'tgk_pw_purged_backup' on the browser that ran it).
+   Safe to run repeatedly: a sub-task already on its task is skipped; the backup is dropped once the restored data has been saved. */
+function _pwRestorePurged(raw){
+  var o=[];try{o=JSON.parse(localStorage.getItem('tgk_pw_purged_backup')||'[]');}catch(e){o=[];}
+  if(o.length){
+    o.forEach(function(g){
+      var b=raw.boards.filter(function(x){return x.id===g.board;})[0],t=b&&b.data&&b.data.tasks&&b.data.tasks[g.task];
+      if(!t||!g.sub)return;
+      t.subtasks=t.subtasks||[];
+      if(!t.subtasks.some(function(x){return x.id===g.sub.id;}))t.subtasks.push(g.sub);
+    });
+    window._pwRestoreDone=true;window._pwNeedSave=true;
   }
-  raw.boards.forEach(function(b){((b.data||{}).cols||[]).forEach(function(c){if('subtasks' in c){delete c.subtasks;window._pwNeedSave=true;}});});
+  if('_dfPurged' in raw)delete raw._dfPurged;
 }
 function _migrate(raw){
   if(!raw||typeof raw!=='object')return _defContainer();
   if(Array.isArray(raw.boards)){
     raw.active=raw.active||'';
-    _pwPurgeDefaults(raw);
+    _pwRestorePurged(raw);
     raw.boards.forEach(function(b){
       Object.keys((b.data&&b.data.tasks)||{}).forEach(function(k){var tk=b.data.tasks[k];if(tk&&'activities' in tk){delete tk.activities;window._pwNeedSave=true;}});
       b.id=b.id||_uid();b.name=b.name||'Untitled';b.icon=b.icon||'&#128203;';b.color=b.color||'#2ABFAA';b.desc=b.desc||'';
@@ -17020,7 +17008,7 @@ function _save(){
 function _doSbSave(){
   _isSaving=true;_saveQueued=false;
   _pwPushMerged().then(function(ok){
-    if(ok){_pwSaveDirty=false;_pwInd('\u2713 Saved');}
+    if(ok){_pwSaveDirty=false;if(window._pwRestoreDone){window._pwRestoreDone=false;try{localStorage.removeItem('tgk_pw_purged_backup');}catch(e){}}_pwInd('\u2713 Saved');}
     else{_pwSaveDirty=true;_pwInd('\u26a0 Offline \u2014 will retry');}
   }).catch(function(){_pwSaveDirty=true;_pwInd('\u26a0 Offline \u2014 will retry');}).finally(function(){
     _isSaving=false;
@@ -17092,7 +17080,7 @@ window.pwInit=function(){
 
 /* ══ v5.8: per-stage sub-tasks, lifecycle checks, owners, Finished SKU ══ */
 /* stage default sub-tasks are {title,assignee}; older saves were plain strings */
-function _dsubList(col){return [];}   /* default sub-tasks were removed: stages and new tasks start empty */
+function _dsubList(col){return (col&&col.subtasks||[]).map(function(x){return typeof x==='string'?{title:x.trim(),assignee:''}:{title:String(x&&x.title||'').trim(),assignee:(x&&x.assignee)||''};}).filter(function(x){return x.title;});}
 function _taskColId(id){var S=_gs(),r='';S.cols.forEach(function(c){if(c.tasks.indexOf(id)>=0)r=c.id;});return r;}
 function _stageSubs(task,colId){
   var cur=_taskColId(task.id);
@@ -20324,6 +20312,12 @@ window.pwMoveTo=function(dest){
       <label class="pw-flbl">Stage colour</label>
       <div id="pw-scfg-colors" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:5px"></div>
     </div>
+    <div style="margin-bottom:10px">
+      <label class="pw-flbl">Default sub-tasks <span style="font-weight:400;text-transform:none;letter-spacing:0">&mdash; added to every new task in this stage</span></label>
+      <div id="pw-scfg-sublist" class="pw-dsub-list"></div>
+      <div class="pw-dsub-add"><input id="pw-scfg-subadd" placeholder="Add a default sub-task&hellip;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();pwScfgAddSub()}"><select id="pw-scfg-subas" class="pw-dsub-as" title="Default person"></select><button type="button" onclick="pwScfgAddSub()">+</button></div>
+    </div>
+    <button type="button" class="pw-btn-cancel" style="width:100%;margin:-4px 0 10px;padding:6px 0;font-size:var(--t-sm)" onclick="pwApplyStgDefaults()" title="Adds these sub-tasks to tasks already in this stage that have none">Also add to tasks already here (that have none)</button>
     <div style="margin-bottom:10px">
       <label class="pw-flbl">Rename Stage</label>
       <input class="pw-inp" id="pw-scfg-rename" placeholder="Stage name" style="font-size:var(--t-md)">
