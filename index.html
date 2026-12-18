@@ -30553,14 +30553,37 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
     if (typeof window.pwMyWork === 'function') window.pwMyWork().then(function (r) { MW = r; paintStrip(); }, function () { MW = { err: 1 }; paintStrip(); });
     else { MW = { err: 1 }; paintStrip(); }
     if (typeof sbFetch !== 'function') return;
-    sbFetch('/rest/v1/tickets?select=id,status,is_live_chat&order=created_at.desc&limit=1000').then(function (rows) {
-      var open = (rows || []).filter(function (r) { return !CLOSED_T.test(String(r.status || '')); });
-      SUP = { open: open.filter(function (r) { return !r.is_live_chat; }).length, chats: open.filter(function (r) { return r.is_live_chat; }).length };
+    sbFetch('/rest/v1/tickets?select=*&status=not.in.(resolved,closed)&order=created_at.asc&limit=1000').then(function (rows) {
+      var live = (rows || []).filter(function (r) { return !CLOSED_T.test(String(r.status || '')); });
+      var isOpen = function (r) { return String(r.status || '').toLowerCase() === 'open'; };
+      var tix = live.filter(function (r) { return !r.is_live_chat; }), op = tix.filter(isOpen);
+      var t0 = startOfToday(), age = function (r) { return Date.now() - new Date(r.created_at).getTime(); };
+      var who = function (r) { return String(r.customer_name || r.name || r.customer || r.email || '').split('@')[0]; };
+      var subj = function (r) { return String(r.subject || r.issue || r.topic || r.type || ''); };
+      var oldest = op[0] || null, newest = op.length ? op[op.length - 1] : null;
+      SUP = { open: op.length, waiting: tix.length - op.length, chats: live.length - tix.length, today: op.filter(function (r) { return new Date(r.created_at).getTime() >= t0; }).length,
+        oldest: oldest && { age: age(oldest), subj: subj(oldest), who: who(oldest) }, newest: newest && { age: age(newest) } };
       paintStrip();
     }).catch(function () { SUP = { err: 1 }; paintStrip(); });
-    sbFetch('/rest/v1/sales?select=id,status,created_at&order=created_at.desc&limit=1000').then(function (rows) {
-      rows = rows || []; var t0 = startOfToday(), w0 = Date.now() - 7 * 864e5;
-      ORD = { today: rows.filter(function (r) { return new Date(r.created_at).getTime() >= t0; }).length, week: rows.filter(function (r) { return new Date(r.created_at).getTime() >= w0; }).length };
+    var wk = new Date(Date.now() - 7 * 864e5).toISOString();
+    /* the sales table has one row per order LINE, so count distinct order numbers */
+    function distinct(rows) { var seen = {}, n = 0; (rows || []).forEach(function (r) { var k = r.order_number != null ? r.order_number : r.id; if (!seen[k]) { seen[k] = 1; n++; } }); return n; }
+    function orders(q) { return sbFetch('/rest/v1/sales?select=id,order_number' + q + '&limit=1000').then(distinct); }
+    function totalOrders() {
+      try { var c = JSON.parse(localStorage.getItem('tgk_cc_total_orders') || 'null'); if (c && Date.now() - c.at < 600000) return Promise.resolve(c.n); } catch (e) {}
+      var seen = {}, n = 0;
+      function page(k) {
+        return sbFetch('/rest/v1/sales?select=id,order_number&order=id.asc&limit=1000&offset=' + (k * 1000)).then(function (rows) {
+          rows = rows || []; rows.forEach(function (r) { var key = r.order_number != null ? r.order_number : r.id; if (!seen[key]) { seen[key] = 1; n++; } });
+          return rows.length === 1000 && k < 60 ? page(k + 1) : n;
+        });
+      }
+      return page(0).then(function (t) { try { localStorage.setItem('tgk_cc_total_orders', JSON.stringify({ at: Date.now(), n: t })); } catch (e) {} return t; });
+    }
+    var wk = new Date(Date.now() - 7 * 864e5).toISOString();
+    Promise.all([orders('&status=ilike.open'), orders('&status=ilike.open&on_hold=eq.true'), totalOrders(), sbFetch('/rest/v1/sales?select=id,order_number,created_at&created_at=gte.' + encodeURIComponent(wk) + '&limit=5000')]).then(function (res) {
+      var t0 = startOfToday();
+      ORD = { open: res[0], held: res[1], total: res[2], today: distinct((res[3] || []).filter(function (r) { return new Date(r.created_at).getTime() >= t0; })) };
       paintStrip();
     }).catch(function () { ORD = { err: 1 }; paintStrip(); });
   }
@@ -30578,10 +30601,22 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
       var nxt = MW.next ? '<div class="cx-s" style="margin-top:4px">Next: <b>' + esc(MW.next) + '</b>' + (MW.nextTask ? ' &middot; ' + esc(MW.nextTask) : '') + '</div>' : '';
       mw = tile('My work', String(tot), tot ? bits.join(' &middot; ') : 'Nothing assigned to you right now', '', nxt + '<button type="button" class="cx-link" data-cx="mine">Open my work</button>');
     }
-    var su = !SUP ? tile('Support', '-', 'Loading...', '') : SUP.err ? tile('Support', '-', 'Could not read tickets', '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>')
-      : tile('Support', String(SUP.open), 'open ticket' + (SUP.open === 1 ? '' : 's') + (SUP.chats ? ' &middot; ' + SUP.chats + ' live chat' + (SUP.chats === 1 ? '' : 's') + ' waiting' : ''), '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>');
+    function ago(ms) { var m = Math.max(0, Math.round(ms / 6e4)); if (m < 60) return (m || 1) + 'm'; var h = Math.round(m / 60); if (h < 48) return h + 'h'; return Math.round(h / 24) + 'd'; }
+    var su;
+    if (!SUP) su = tile('Support', '-', 'Loading...', '');
+    else if (SUP.err) su = tile('Support', '-', 'Could not read tickets', '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>');
+    else {
+      var bits2 = [];
+      bits2.push('open ticket' + (SUP.open === 1 ? '' : 's') + (SUP.today ? ' &middot; ' + SUP.today + ' new today' : ''));
+      var ex = '';
+      if (SUP.waiting) ex += '<div class="cx-s" style="margin-top:3px">' + SUP.waiting + ' waiting on customer</div>';
+      if (SUP.chats) ex += '<div class="cx-s" style="margin-top:3px;color:#f0a05a">' + SUP.chats + ' live chat' + (SUP.chats === 1 ? '' : 's') + ' waiting</div>';
+      if (SUP.oldest) { var old = SUP.oldest.age > 3 * 864e5; ex += '<div class="cx-s" style="margin-top:3px' + (old ? ';color:#f26b5b' : '') + '">Oldest open: <b>' + ago(SUP.oldest.age) + '</b>' + (SUP.oldest.subj ? ' &middot; ' + esc(SUP.oldest.subj.slice(0, 34)) : (SUP.oldest.who ? ' &middot; ' + esc(SUP.oldest.who) : '')) + '</div>'; }
+      if (SUP.newest && SUP.open > 1) ex += '<div class="cx-s" style="margin-top:3px">Newest: ' + ago(SUP.newest.age) + ' ago</div>';
+      su = tile('Support', String(SUP.open), bits2.join(''), '', ex + '<button type="button" class="cx-link" data-cx="support">Open Support</button>');
+    }
     var er = !ORD ? tile('ERP', '-', 'Loading...', '') : ORD.err ? tile('ERP', '-', 'Could not read orders', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>')
-      : tile('ERP', String(ORD.today), 'order' + (ORD.today === 1 ? '' : 's') + ' today &middot; ' + ORD.week + ' in the last 7 days', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>');
+      : tile('ERP', String(ORD.open), 'open order' + (ORD.open === 1 ? '' : 's') + ' &middot; ' + ORD.held + ' held &middot; ' + ORD.total.toLocaleString() + ' total', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>');
     return mw + su + er + tile('Shopify connection', link[0], link[2], link[1], link[3]);
   }
   function paintStrip() { var h = $('cx-today'); if (h) h.innerHTML = stripHtml(); }
