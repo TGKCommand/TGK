@@ -1161,6 +1161,13 @@ body{font-family:var(--font);background:var(--body-bg);color:var(--text);font-si
 .erp-loading-text{font-size:var(--t-md);font-weight:600;color:#4B5563}
 
 /* ═══ PROJECT WORKFLOW v3 ═══════════════════════════════════════ */
+/* v5.9: drag handle + drop line for sub-tasks; a finished current stage fills in */
+.pw-sub-grip{flex:none;cursor:grab;color:#8993A4;font-size:13px;line-height:1;letter-spacing:-3px;padding:0 4px 0 0;user-select:none}
+.pw-sub-grip:hover{color:#2ABFAA}
+.pw-sub-dragging{opacity:.4}
+.pw-sub-over-t{box-shadow:inset 0 2px 0 #2ABFAA}
+.pw-sub-over-b{box-shadow:inset 0 -2px 0 #2ABFAA}
+.pw-life-d.ck.cur{background:var(--lc,#00875A);border-color:var(--lc,#00875A)}
 /* v5.8 workflow additions */
 #pw-scfg{width:296px!important}
 html body #pw-scfg select.pw-dsub-as{flex:none;width:78px!important;height:30px!important;min-height:0!important;padding:0 4px!important;font-size:12px!important;border:1px solid #DFE1E6!important;border-radius:6px!important;background:#fff!important;color:#6B778C}
@@ -16925,10 +16932,38 @@ function _defContainer(){
   return{boards:[{id:'b_prod',name:'Product Development',icon:'&#128295;',color:'#2ABFAA',desc:'New product development pipeline \u2014 concept to launch.',data:_def()}],active:''};
 }
 /* Accept both the old single-board shape and the new container shape. */
+/* one-time: drop the old default sub-tasks. Removes only unchecked ones that still look like a default (same title as a
+   template/stage default, and not re-assigned to someone else); anything checked, assigned differently or typed by hand stays.
+   What was removed is kept in localStorage 'tgk_pw_purged_backup' in case something needs to come back. */
+var _PW_OLD_DEFAULTS=['Define specs & requirements','Source samples','Test fit','Create product listing','Document current spec','Identify improvements','Test revised version','Get quotes from 3+ suppliers','Compare samples','Update BOM with new pricing'];
+function _pwPurgeDefaults(raw){
+  var gone=[];
+  if(!raw._dfPurged){
+    var defs={};
+    _PW_OLD_DEFAULTS.forEach(function(t){defs[t.toLowerCase()]=[''];});
+    raw.boards.forEach(function(b){((b.data||{}).cols||[]).forEach(function(c){(c.subtasks||[]).forEach(function(x){
+      var t=String(typeof x==='string'?x:(x&&x.title)||'').trim().toLowerCase(),a=typeof x==='string'?'':((x&&x.assignee)||'');
+      if(t){defs[t]=defs[t]||[''];if(defs[t].indexOf(a)<0)defs[t].push(a);}
+    });});});
+    raw.boards.forEach(function(b){var T=(b.data||{}).tasks||{};Object.keys(T).forEach(function(id){
+      var t=T[id];if(!Array.isArray(t.subtasks))return;
+      t.subtasks=t.subtasks.filter(function(x){
+        var d=defs[String(x.title||'').trim().toLowerCase()];
+        if(!x.done&&d&&d.indexOf(x.assignee||'')>=0){gone.push({board:b.id,task:id,sub:x});return false;}
+        return true;
+      });
+    });});
+    raw._dfPurged=1;
+    window._pwNeedSave=true;
+    if(gone.length){try{var o=JSON.parse(localStorage.getItem('tgk_pw_purged_backup')||'[]');localStorage.setItem('tgk_pw_purged_backup',JSON.stringify(o.concat(gone)));}catch(e){}}
+  }
+  raw.boards.forEach(function(b){((b.data||{}).cols||[]).forEach(function(c){if('subtasks' in c){delete c.subtasks;window._pwNeedSave=true;}});});
+}
 function _migrate(raw){
   if(!raw||typeof raw!=='object')return _defContainer();
   if(Array.isArray(raw.boards)){
     raw.active=raw.active||'';
+    _pwPurgeDefaults(raw);
     raw.boards.forEach(function(b){
       b.id=b.id||_uid();b.name=b.name||'Untitled';b.icon=b.icon||'&#128203;';b.color=b.color||'#2ABFAA';b.desc=b.desc||'';
       if(!b.data||!b.data.cols||!b.data.tasks)b.data=_blankData();
@@ -17036,7 +17071,7 @@ window.pwInit=function(){
 
 /* ══ v5.8: per-stage sub-tasks, lifecycle checks, owners, Finished SKU ══ */
 /* stage default sub-tasks are {title,assignee}; older saves were plain strings */
-function _dsubList(col){return (col&&col.subtasks||[]).map(function(x){return typeof x==='string'?{title:x.trim(),assignee:''}:{title:String(x&&x.title||'').trim(),assignee:(x&&x.assignee)||''};}).filter(function(x){return x.title;});}
+function _dsubList(col){return [];}   /* default sub-tasks were removed: stages and new tasks start empty */
 function _taskColId(id){var S=_gs(),r='';S.cols.forEach(function(c){if(c.tasks.indexOf(id)>=0)r=c.id;});return r;}
 function _stageSubs(task,colId){
   var cur=_taskColId(task.id);
@@ -17070,7 +17105,13 @@ function _reconcileTask(task,col){
 function _reconcileAll(){
   var S=_gs(),ch=false;
   S.cols.forEach(function(c){c.tasks.forEach(function(id){if(_reconcileTask(S.tasks[id],c))ch=true;});});
-  if(ch)_save();
+  if(ch||window._pwNeedSave){window._pwNeedSave=false;_save();}
+}
+/* a stage is checked only when every sub-task in it is done; a stage with no sub-tasks is checked once the task has moved past it */
+function _stageDone(task,colId,i,curIdx){
+  var L=_stageSubs(task,colId);
+  if(L.length)return L.every(function(x){return x.done;});
+  return i<curIdx||!!(task.passed&&task.passed[colId]&&i!==curIdx);
 }
 /* a stage counts as checked when the task has passed it (or it sits before the current stage) */
 var _fskuTimer=null;
@@ -17275,7 +17316,7 @@ function _mkCard(task,colId){
     if(_nx){var _na=_mem(_nx.assignee||(task.stageOwners||{})[colId]||(_S8.cols[_ci]||{}).responsible||'');nextHtml='<div class="pw-next" title="Next step in this stage"><span class="pw-next-l">NEXT</span><span class="pw-next-t">'+_esc(_nx.title)+'</span>'+(_na?'<span class="pw-av pw-next-av" style="background:'+_na.color+'" title="'+_esc(_na.name)+'">'+_esc(_na.initials)+'</span>':'')+'<span class="pw-next-n">'+_dn8+'/'+_ss.length+'</span></div>';}
     else nextHtml='<div class="pw-next pw-next-done">\u2713 Tasks complete<span class="pw-next-n">'+_ss.length+'/'+_ss.length+'</span></div>';
   }
-  var lifeHtml='<div class="pw-life">'+_S8.cols.map(function(c,i){var ck=(i<_ci)||(task.passed&&task.passed[c.id]&&c.id!==colId);return'<span class="pw-life-d'+(c.id===colId?' cur':ck?' ck':'')+'" title="'+_esc(c.name)+(ck?' \u2713':'')+'" style="--lc:'+c.color+'">'+(ck?'\u2713':'')+'</span>';}).join('')+'</div>';
+  var lifeHtml='<div class="pw-life">'+_S8.cols.map(function(c,i){var ck=_stageDone(task,c.id,i,_ci);return'<span class="pw-life-d'+(c.id===colId?' cur':'')+(ck?' ck':'')+'" title="'+_esc(c.name)+(ck?' \u2713':'')+'" style="--lc:'+c.color+'">'+(ck?'\u2713':'')+'</span>';}).join('')+'</div>';
   var fskuHtml=task.finishedSku?'<div class="pw-fsku'+(task.fskuState==='dup'?' bad':'')+'" title="'+_esc(task.fskuNote||'Finished SKU')+'"><span class="pw-fsku-l">SKU</span><b>'+_esc(task.finishedSku)+'</b>'+'</div>':'';
   var _so=_mem((task.stageOwners||{})[colId]||'');if(_so&&_so.id!==task.assignee)av=av+'<div class="pw-av" style="background:'+_so.color+';width:22px;height:22px;font-size:8px;margin-left:-6px;border:2px solid #fff" title="Stage owner: '+_esc(_so.name)+'">'+_esc(_so.initials)+'</div>';
   el.innerHTML='<div class="pw-card-top"><span class="pw-pri" style="background:'+p.bg+';color:'+p.color+'">'+p.label+'</span>'+(tags?tags:'')
@@ -17387,13 +17428,13 @@ function _renderPipeline(taskId,curColId){
   var curIdx=S.cols.findIndex(function(c){return c.id===curColId;});
   pl.innerHTML=S.cols.map(function(col,i){
     var _tk=S.tasks[taskId]||{};
-    var isCur=col.id===curColId,isDone=!isCur&&(i<curIdx||!!(_tk.passed&&_tk.passed[col.id]));
+    var isCur=col.id===curColId,_ck=_stageDone(_tk,col.id,i,curIdx),isDone=!isCur&&_ck;
     var resp=_mem(((_tk.stageOwners||{})[col.id])||col.responsible||'');
     return'<button class="pw-pipe-btn'+(isCur?' cur':isDone?' done':'')+'" style="--pc:'+col.color+';--pc-bg:'+col.color+'22" onclick="pwPipeMove(\''+taskId+'\',\''+col.id+'\')">'
       +'<div class="pw-pipe-dot"></div>'
       +'<span class="pw-pipe-lbl">'+_esc(col.name)+'</span>'
       +(resp?'<div class="pw-pipe-resp pw-av" style="background:'+resp.color+';width:18px;height:18px;font-size:7px" title="'+_esc(resp.name)+'">'+_esc(resp.initials)+'</div>':'')
-      +(isDone?'<span class="pw-pipe-chk">&#10003;</span>':'')
+      +(_ck?'<span class="pw-pipe-chk">&#10003;</span>':'')
       +'</button>';
   }).join('');
 }
@@ -17612,12 +17653,12 @@ function _renderDet(){
 
   // ── Stage statusbar ──────────────────────────────────────
   var stageBar=S.cols.map(function(c,i){
-    var isCur=c.id===curCol,isDone=!isCur&&(i<curIdx||!!(t.passed&&t.passed[c.id]));
+    var isCur=c.id===curCol,_ck=_stageDone(t,c.id,i,curIdx),isDone=!isCur&&_ck;
     var resp=_mem(c.responsible||'');
     var cls='oo-stage'+(isCur?' cur':isDone?' done':'');
     return'<button class="'+cls+'" onclick="pwDetPipeMove(\''+t.id+'\',\''+c.id+'\')">'
       +'<div class="oo-stage-dot"></div>'
-      +_esc(c.name)
+      +_esc(c.name)+(isCur&&_ck?' \u2713':'')
       +(resp?'<span style="font-size:var(--t-xs);background:'+resp.color+';color:#fff;padding:1px 5px;border-radius:var(--r-md);margin-left:4px">'+_esc(resp.initials)+'</span>':'')
       +'</button>';
   }).join('');
@@ -17810,7 +17851,7 @@ function _renderPane(){
   else if(_dtab==='subtasks'){
     var _cur=_taskColId(t.id),subs=t.subtasks||[],sdone=subs.filter(function(s){return s.done;}).length;
     var pct=subs.length?Math.round(sdone/subs.length*100):0;
-    var _row=function(sub,i){return'<div class="oo-sub-item'+(sub.done?' done':'')+'"><input type="checkbox" class="oo-sub-cb"'+(sub.done?' checked':'')+' onchange="pwDTToggleSub('+i+',this.checked)"><span class="oo-sub-ttl">'+_esc(sub.title)+'</span>'+((_mem(sub.assignee)||{}).initials?'<span class="pw-av" style="background:'+_mem(sub.assignee).color+';width:20px;height:20px;font-size:8px" title="'+_esc(_mem(sub.assignee).name)+'">'+_esc(_mem(sub.assignee).initials)+'</span>':'')+'<button class="oo-sub-del" onclick="pwDTDelSub('+i+')">&#x2715;</button></div>';};
+    var _row=function(sub,i){return'<div class="oo-sub-item'+(sub.done?' done':'')+'" data-sk="d" data-sid="'+i+'" data-sgrp="d:'+_esc(sub.stage||_cur)+'"><span class="pw-sub-grip" title="Drag to reorder">&#8942;&#8942;</span><input type="checkbox" class="oo-sub-cb"'+(sub.done?' checked':'')+' onchange="pwDTToggleSub('+i+',this.checked)"><span class="oo-sub-ttl">'+_esc(sub.title)+'</span>'+((_mem(sub.assignee)||{}).initials?'<span class="pw-av" style="background:'+_mem(sub.assignee).color+';width:20px;height:20px;font-size:8px" title="'+_esc(_mem(sub.assignee).name)+'">'+_esc(_mem(sub.assignee).initials)+'</span>':'')+'<button class="oo-sub-del" onclick="pwDTDelSub('+i+')">&#x2715;</button></div>';};
     var order=S.cols.slice().sort(function(a,b){return (b.id===_cur)-(a.id===_cur);});
     h=(subs.length?'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><span style="font-size:var(--t-sm);color:#888">'+sdone+' / '+subs.length+' done across all stages ('+pct+'%)</span></div><div class="oo-cl-prog"><div class="oo-cl-fill" style="width:'+pct+'%"></div></div>':'');
     order.forEach(function(c){
@@ -17994,7 +18035,8 @@ function _renderEPOwner(){
 }
 function _epSubRow(sub){
   var opts='<option value="">&#xFF0B; Assign</option>'+_team.map(function(m){return'<option value="'+m.id+'"'+(m.id===sub.assignee?' selected':'')+'>'+_esc(m.name)+'</option>';}).join('');
-  return'<div class="pw-sub-item" id="pwsub-'+sub.id+'">'
+  return'<div class="pw-sub-item" id="pwsub-'+sub.id+'" data-sk="e" data-sid="'+sub.id+'" data-sgrp="e:'+_esc(sub.stage||_epCol)+'">'
+    +'<span class="pw-sub-grip" title="Drag to reorder">&#8942;&#8942;</span>'
     +'<input type="checkbox" class="pw-sub-cb"'+(sub.done?' checked':'')+' onchange="pwEPToggleSub(\''+sub.id+'\',this.checked)">'
     +'<input class="pw-sub-title'+(sub.done?' done':'')+'" value="'+_esc(sub.title)+'" oninput="pwEPRenameSub(\''+sub.id+'\',this.value)" onblur="pwEPRenameSub(\''+sub.id+'\',this.value)">'
     +'<select class="pw-sub-asg'+(sub.assignee?' has':'')+'" title="Assign" onchange="pwEPAsgSub(\''+sub.id+'\',this.value)">'+opts+'</select>'
@@ -18856,15 +18898,15 @@ function _mkFilesH(files){
 var TASK_TEMPLATES=[
   {id:'new_product',name:'New Product',icon:'\uD83D\uDE80',desc:'Full product dev: BOM, SKU, all activities',
    cat:'Engine',description:'Standard new product development workflow.',
-   subtasks:['Define specs & requirements','Source samples','Test fit','Create product listing'],
+   subtasks:[],
    bom:[]},
   {id:'hw_upgrade',name:'Hardware Upgrade',icon:'\uD83D\uDD27',desc:'Existing product upgrade or revision',
    cat:'',description:'Upgrade or revision to an existing product.',
-   subtasks:['Document current spec','Identify improvements','Test revised version'],
+   subtasks:[],
    bom:[]},
   {id:'resourcing',name:'Re-source / Alt Supplier',icon:'\uD83D\uDCE6',desc:'Find alternate supplier for existing SKU',
    cat:'',description:'Find an alternate supplier for an existing product.',
-   subtasks:['Get quotes from 3+ suppliers','Compare samples','Update BOM with new pricing'],
+   subtasks:[],
    bom:[]},
   {id:'blank',name:'Blank Task',icon:'\u270F\uFE0F',desc:'Start from scratch',
    cat:'',description:'',subtasks:[],bom:[]}
@@ -19286,6 +19328,50 @@ window.pwStartPolling=function(){
 };
 window.pwStopPolling=function(){if(_pollTimer){clearInterval(_pollTimer);_pollTimer=null;}};
 
+
+/* ── drag sub-tasks up/down inside their own stage ── */
+(function(){
+  var drag=null;
+  function clr(){document.querySelectorAll('.pw-sub-over-t,.pw-sub-over-b,.pw-sub-dragging').forEach(function(e){e.classList.remove('pw-sub-over-t','pw-sub-over-b','pw-sub-dragging');});}
+  function rows(e){return e.target&&e.target.closest?e.target.closest('[data-sgrp]'):null;}
+  document.addEventListener('mousedown',function(e){var g=e.target.closest&&e.target.closest('.pw-sub-grip');if(g){var it=g.closest('[data-sgrp]');if(it)it.draggable=true;}},true);
+  document.addEventListener('mouseup',function(){document.querySelectorAll('[data-sgrp][draggable="true"]').forEach(function(e){e.draggable=false;});},true);
+  document.addEventListener('dragstart',function(e){
+    var it=rows(e);if(!it||!it.draggable)return;
+    drag={k:it.dataset.sk,id:it.dataset.sid,grp:it.dataset.sgrp};
+    try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','sub');}catch(x){}
+    setTimeout(function(){it.classList.add('pw-sub-dragging');},0);
+  },true);
+  document.addEventListener('dragover',function(e){
+    if(!drag)return;var it=rows(e);
+    if(!it||it.dataset.sgrp!==drag.grp)return;
+    e.preventDefault();
+    var r=it.getBoundingClientRect(),top=e.clientY<r.top+r.height/2;
+    document.querySelectorAll('.pw-sub-over-t,.pw-sub-over-b').forEach(function(x){x.classList.remove('pw-sub-over-t','pw-sub-over-b');});
+    it.classList.add(top?'pw-sub-over-t':'pw-sub-over-b');
+  },true);
+  document.addEventListener('drop',function(e){
+    if(!drag)return;var it=rows(e);
+    if(!it||it.dataset.sgrp!==drag.grp)return;
+    e.preventDefault();
+    var r=it.getBoundingClientRect(),before=e.clientY<r.top+r.height/2,d=drag;
+    clr();drag=null;
+    if(it.dataset.sid===d.id)return;
+    if(d.k==='e'){
+      var from=_epSubs.findIndex(function(x){return x.id===d.id;});if(from<0)return;
+      var item=_epSubs.splice(from,1)[0];
+      var to=_epSubs.findIndex(function(x){return x.id===it.dataset.sid;});if(to<0){_epSubs.splice(from,0,item);return;}
+      _epSubs.splice(before?to:to+1,0,item);
+      window._pwEPDirty=true;_doRenderEPSubs();
+    }else if(_sd&&_sd.subtasks){
+      var f=parseInt(d.id,10),t=parseInt(it.dataset.sid,10),sub=_sd.subtasks.splice(f,1)[0];
+      if(t>f)t--;
+      _sd.subtasks.splice(before?t:t+1,0,sub);
+      _renderPane();_updateSubTab();
+    }
+  },true);
+  document.addEventListener('dragend',function(){clr();drag=null;document.querySelectorAll('[data-sgrp][draggable="true"]').forEach(function(e){e.draggable=false;});},true);
+})();
 
 /* ── UNDO SYSTEM ─────────────────────────────────────────── */
 var _undoStack=[], _undoMax=20;
@@ -20273,12 +20359,6 @@ window.pwMoveTo=function(dest){
       <label class="pw-flbl">Stage colour</label>
       <div id="pw-scfg-colors" style="display:flex;gap:7px;flex-wrap:wrap;margin-top:5px"></div>
     </div>
-    <div style="margin-bottom:10px">
-      <label class="pw-flbl">Default sub-tasks <span style="font-weight:400;text-transform:none;letter-spacing:0">&mdash; added to every new task in this stage</span></label>
-      <div id="pw-scfg-sublist" class="pw-dsub-list"></div>
-      <div class="pw-dsub-add"><input id="pw-scfg-subadd" placeholder="Add a default sub-task&hellip;" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();pwScfgAddSub()}"><select id="pw-scfg-subas" class="pw-dsub-as" title="Default person"></select><button type="button" onclick="pwScfgAddSub()">+</button></div>
-    </div>
-    <button type="button" class="pw-btn-cancel" style="width:100%;margin:-4px 0 10px;padding:6px 0;font-size:var(--t-sm)" onclick="pwApplyStgDefaults()" title="Adds these sub-tasks to tasks already in this stage that have none">Also add to tasks already here (that have none)</button>
     <div style="margin-bottom:10px">
       <label class="pw-flbl">Rename Stage</label>
       <input class="pw-inp" id="pw-scfg-rename" placeholder="Stage name" style="font-size:var(--t-md)">
