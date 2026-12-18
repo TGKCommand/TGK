@@ -30547,9 +30547,9 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
   /* personal + live tiles: My work (from Project Workflow), Support tickets, ERP orders */
   var MW = null, SUP = null, ORD = null;
   var CLOSED_T = /^(closed|resolved|solved|done|archived|complete|completed|spam|merged|cancelled|canceled)$/i;
-  var CLOSED_O = /^(shipped|fulfilled|complete|completed|delivered|cancelled|canceled|closed|refunded|void|archived)$/i;
   function startOfToday() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
   function loadTiles() {
+    if (typeof window.shpEnsureStatus === 'function') window.shpEnsureStatus().then(paintStrip, paintStrip);
     if (typeof window.pwMyWork === 'function') window.pwMyWork().then(function (r) { MW = r; paintStrip(); }, function () { MW = { err: 1 }; paintStrip(); });
     else { MW = { err: 1 }; paintStrip(); }
     if (typeof sbFetch !== 'function') return;
@@ -30559,8 +30559,8 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
       paintStrip();
     }).catch(function () { SUP = { err: 1 }; paintStrip(); });
     sbFetch('/rest/v1/sales?select=id,status,created_at&order=created_at.desc&limit=1000').then(function (rows) {
-      rows = rows || []; var t0 = startOfToday();
-      ORD = { open: rows.filter(function (r) { return !CLOSED_O.test(String(r.status || '')); }).length, today: rows.filter(function (r) { return new Date(r.created_at).getTime() >= t0; }).length };
+      rows = rows || []; var t0 = startOfToday(), w0 = Date.now() - 7 * 864e5;
+      ORD = { today: rows.filter(function (r) { return new Date(r.created_at).getTime() >= t0; }).length, week: rows.filter(function (r) { return new Date(r.created_at).getTime() >= w0; }).length };
       paintStrip();
     }).catch(function () { ORD = { err: 1 }; paintStrip(); });
   }
@@ -30581,7 +30581,7 @@ html body #view-launch .sidebar .wt-backnav::before{display:none!important}
     var su = !SUP ? tile('Support', '-', 'Loading...', '') : SUP.err ? tile('Support', '-', 'Could not read tickets', '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>')
       : tile('Support', String(SUP.open), 'open ticket' + (SUP.open === 1 ? '' : 's') + (SUP.chats ? ' &middot; ' + SUP.chats + ' live chat' + (SUP.chats === 1 ? '' : 's') + ' waiting' : ''), '', '<button type="button" class="cx-link" data-cx="support">Open Support</button>');
     var er = !ORD ? tile('ERP', '-', 'Loading...', '') : ORD.err ? tile('ERP', '-', 'Could not read orders', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>')
-      : tile('ERP', String(ORD.open), 'open order' + (ORD.open === 1 ? '' : 's') + ' &middot; ' + ORD.today + ' new today', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>');
+      : tile('ERP', String(ORD.today), 'order' + (ORD.today === 1 ? '' : 's') + ' today &middot; ' + ORD.week + ' in the last 7 days', '', '<button type="button" class="cx-link" data-cx="erp">Open ERP</button>');
     return mw + su + er + tile('Shopify connection', link[0], link[2], link[1], link[3]);
   }
   function paintStrip() { var h = $('cx-today'); if (h) h.innerHTML = stripHtml(); }
