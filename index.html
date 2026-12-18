@@ -16977,6 +16977,7 @@ function _migrate(raw){
     _pwRestorePurged(raw);
     raw.boards.forEach(function(b){
       Object.keys((b.data&&b.data.tasks)||{}).forEach(function(k){var tk=b.data.tasks[k];if(tk&&'activities' in tk){delete tk.activities;window._pwNeedSave=true;}});
+      if(b.data&&b.data.tasks&&!b.pLow){Object.keys(b.data.tasks).forEach(function(k){var tk=b.data.tasks[k];if(tk&&tk.priority==='medium')tk.priority='low';});b.pLow=true;window._pwNeedSave=true;}
       b.id=b.id||_uid();b.name=b.name||'Untitled';b.icon=b.icon||'&#128203;';b.color=b.color||'#2ABFAA';b.desc=b.desc||'';
       if(!b.data||!b.data.cols||!b.data.tasks)b.data=_blankData();
     });
@@ -17119,11 +17120,11 @@ function _reconcileAll(){
   S.cols.forEach(function(c){c.tasks.forEach(function(id){if(_reconcileTask(S.tasks[id],c))ch=true;});});
   if(ch||window._pwNeedSave){window._pwNeedSave=false;_save();}
 }
-/* a stage is checked only when every sub-task in it is done; a stage with no sub-tasks is checked once the task has moved past it */
+/* a stage is checked only when every sub-task in it is done; a stage with no sub-tasks is checked only while the task is past it (moving back removes the check) */
 function _stageDone(task,colId,i,curIdx){
   var L=_stageSubs(task,colId);
   if(L.length)return L.every(function(x){return x.done;});
-  return i<curIdx||!!(task.passed&&task.passed[colId]&&i!==curIdx);
+  return i<curIdx;
 }
 /* a stage counts as checked when the task has passed it (or it sits before the current stage) */
 var _fskuTimer=null;
@@ -17302,7 +17303,7 @@ function _mkCard(task,colId){
   var el=document.createElement('div');
   el.className='pw-card'+(task.blockedBy&&task.blockedBy.length?' blocked':'');
   el.draggable=true;el.dataset.taskId=task.id;el.dataset.colId=colId;
-  var p=PRI[task.priority]||PRI.medium,m=_mem(task.assignee);
+  var p=PRI[task.priority]||PRI.low,m=_mem(task.assignee);
   var tags=(task.tags||[]).slice().sort(function(a,b){return (b==='Bundle')-(a==='Bundle');}).slice(0,2).map(function(t){return'<span class="pw-card-tag"'+_tagSt(t)+'>'+_esc(t)+'</span>';}).join('');
   // Deadline
   var dl='';
@@ -17388,7 +17389,7 @@ window.pwOpenModal=function(colId){
 
 window.pwDoModal=function(){
   var title=((document.getElementById('pwm-title')||{}).value||'').trim();if(!title)return;
-  var colId=(document.getElementById('pwm-col')||{}).value||'',pri=(document.getElementById('pwm-pri')||{}).value||'medium',asgn=(document.getElementById('pwm-asgn')||{}).value||'',
+  var colId=(document.getElementById('pwm-col')||{}).value||'',pri=(document.getElementById('pwm-pri')||{}).value||'low',asgn=(document.getElementById('pwm-asgn')||{}).value||'',
       tags=((document.getElementById('pwm-tags')||{}).value||'').split(',').map(function(t){return t.trim();}).filter(Boolean),
       due=(document.getElementById('pwm-due')||{}).value||'';
   var S=_gs(),id=_uid();
@@ -17409,7 +17410,7 @@ window.pwEditCard=function(taskId){
   _epId=taskId;_epTags=(task.tags||[]).slice();
   var curColId='';S.cols.forEach(function(c){if(c.tasks.indexOf(taskId)>=0)curColId=c.id;});
   _reconcileTask(task,S.cols.find(function(c){return c.id===curColId;}));
-  var p=PRI[task.priority]||PRI.medium;
+  var p=PRI[task.priority]||PRI.low;
   // Header
   var idEl=document.getElementById('pw-ep-id');if(idEl)idEl.textContent='#'+taskId.replace('pw_','').toUpperCase().slice(0,8);
   // Priority + stage row
@@ -17708,7 +17709,7 @@ function _renderDet(){
   var t=_sd,S=_gs(),curCol='';
   S.cols.forEach(function(c){if(c.tasks.indexOf(t.id)>=0)curCol=c.id;});
   var col=S.cols.find(function(c){return c.id===curCol;})||{name:'',color:'#2ABFAA'};
-  var p=PRI[t.priority]||PRI.medium;
+  var p=PRI[t.priority]||PRI.low;
   var curIdx=S.cols.findIndex(function(c){return c.id===curCol;});
 
   // ── Stage statusbar ──────────────────────────────────────
@@ -18907,7 +18908,7 @@ window.pwOpenTemplateModal=function(){
       +'</div>';}).join('')+'</div>'
     +'<div class="pw-frow"><label class="pw-flbl">Title *</label><input class="pw-inp" id="pwm-title" placeholder="Product / task title..." onkeydown="if(event.key===\'Enter\')pwDoModal()"></div>'
     +'<div class="pw-grid2"><div class="pw-frow"><label class="pw-flbl">Stage</label><select class="pw-inp" id="pwm-col">'+colOpts+'</select></div>'
-    +'<div class="pw-frow"><label class="pw-flbl">Priority</label><select class="pw-inp" id="pwm-pri"><option value="low">&#x1F7E2; Low</option><option value="medium" selected>&#x1F7E1; Medium</option><option value="high">&#x1F534; High</option><option value="urgent">&#x1F7E3; Urgent</option></select></div></div>'
+    +'<div class="pw-frow"><label class="pw-flbl">Priority</label><select class="pw-inp" id="pwm-pri"><option value="low" selected>&#x1F7E2; Low</option><option value="medium">&#x1F7E1; Medium</option><option value="high">&#x1F534; High</option><option value="urgent">&#x1F7E3; Urgent</option></select></div></div>'
     +'<div class="pw-grid2"><div class="pw-frow"><label class="pw-flbl">Assignee</label><select class="pw-inp" id="pwm-asgn">'+asnOpts+'</select></div>'
     +'<div class="pw-frow"><label class="pw-flbl">Deadline</label><input class="pw-inp" id="pwm-due" type="date"></div></div>'
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:6px"><button class="pw-btn-cancel" onclick="pwCloseModal()">Cancel</button><button class="pw-btn-primary" onclick="pwDoModal()">Create Task</button></div>';
@@ -19427,7 +19428,7 @@ window.pwCtxMenu=function(x,y,taskId,colId){
   var S=_gs(),task=S.tasks[taskId];if(!task)return;
   _ctxTaskId=taskId;_ctxColId=colId;
   var m=document.getElementById('pw-ctx');if(!m)return;
-  var p=PRI[task.priority]||PRI.medium;
+  var p=PRI[task.priority]||PRI.low;
 
   // Stage submenu
   var stageItems=S.cols.map(function(c){
@@ -20356,7 +20357,7 @@ window.pwMoveTo=function(dest){
       <!-- content populated by pwOpenTemplateModal / pwCloseModal -->
       <div class="pw-grid2">
         <div class="pw-frow"><label class="pw-flbl">Stage</label><select class="pw-inp" id="pwm-col"></select></div>
-        <div class="pw-frow"><label class="pw-flbl">Priority</label><select class="pw-inp" id="pwm-pri"><option value="low">&#x1F7E2; Low</option><option value="medium" selected>&#x1F7E1; Medium</option><option value="high">&#x1F534; High</option><option value="urgent">&#x1F7E3; Urgent</option></select></div>
+        <div class="pw-frow"><label class="pw-flbl">Priority</label><select class="pw-inp" id="pwm-pri"><option value="low" selected>&#x1F7E2; Low</option><option value="medium">&#x1F7E1; Medium</option><option value="high">&#x1F534; High</option><option value="urgent">&#x1F7E3; Urgent</option></select></div>
       </div>
       <div class="pw-grid2">
         <div class="pw-frow"><label class="pw-flbl">Assignee</label><select class="pw-inp" id="pwm-asgn"></select></div>
