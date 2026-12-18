@@ -16963,16 +16963,15 @@ function _save(){
 }
 function _doSbSave(){
   _isSaving=true;_saveQueued=false;
-  var cp=_stripFiles(_gc());
-  var ts=new Date().toISOString();
-  sbSet('tgk_projects_data',cp,ts).then(function(ok){
-    if(ok){_pwRemoteTs=ts;_pwSaveDirty=false;_pwInd('\u2713 Saved');}
+  _pwPushMerged().then(function(ok){
+    if(ok){_pwSaveDirty=false;_pwInd('\u2713 Saved');}
     else{_pwSaveDirty=true;_pwInd('\u26a0 Offline \u2014 will retry');}
   }).catch(function(){_pwSaveDirty=true;_pwInd('\u26a0 Offline \u2014 will retry');}).finally(function(){
     _isSaving=false;
     if(_saveQueued)_doSbSave();
   });
 }
+function _pwQueueSave(){if(_isSaving){_saveQueued=true;return;}_doSbSave();}
 function _def(){
   return{cols:[
     {id:'c1',name:'Concept',        color:'#6554C0',responsible:'',tasks:['t1','t2']},
@@ -17060,7 +17059,7 @@ function _reconcileTask(task,col){
     task.passed=task.passed||{};
     if(from)task.passed[from]=true;
     if(!task.subtasks.some(function(x){return x.stage===col.id;})&&Array.isArray(col.subtasks)){
-      _dsubList(col).forEach(function(d){task.subtasks.push({id:'st_'+_uid(),title:d.title,done:false,assignee:d.assignee,stage:col.id});});
+      _dsubList(col).forEach(function(d,di){task.subtasks.push({id:'st_'+col.id+'_'+di+'_'+task.id,title:d.title,done:false,assignee:d.assignee,stage:col.id});});
     }
     task._lastCol=col.id;changed=true;
   }else{
@@ -17340,6 +17339,7 @@ window.pwDoModal=function(){
 var _epId=null,_epTags=[],_epCol='';
 window.pwEditCard=function(taskId){
   var S=_gs(),task=S.tasks[taskId];if(!task)return;
+  window._pwEPDirty=false;
   _epId=taskId;_epTags=(task.tags||[]).slice();
   var curColId='';S.cols.forEach(function(c){if(c.tasks.indexOf(taskId)>=0)curColId=c.id;});
   _reconcileTask(task,S.cols.find(function(c){return c.id===curColId;}));
@@ -17427,7 +17427,7 @@ function _renderEPTags(){
   row.innerHTML=_epTags.map(function(t,i){return'<span class="pw-det-tag">'+_esc(t)+'<button class="pw-det-tag-rm" onclick="_epTags.splice('+i+',1);_renderEPTags()">&#xd7;</button></span>';}).join('');
 }
 window.pwEPAddTag=function(){var inp=document.getElementById('pw-ep-tin');if(!inp)return;var tag=inp.value.trim();if(!tag||_epTags.indexOf(tag)>=0){inp.value='';return;}_epTags.push(tag);inp.value='';_renderEPTags();};
-window.pwCloseEP=function(){document.getElementById('pw-ep-ov').classList.remove('open');_epId=null;_epTags=[];};
+window.pwCloseEP=function(){document.getElementById('pw-ep-ov').classList.remove('open');_epId=null;_epTags=[];if(window._pwStaleView&&!_pwEditing()){window._pwStaleView=false;pwRefreshView();}};
 window.pwDelFromEP=function(){if(!_epId)return;var id=_epId;pwCloseEP();pwDelCard(id);};
 window.pwEPFullDetails=function(){if(!_epId)return;var id=_epId;pwCloseEP();pwOpenTask(id);};
 window.pwSaveEP=function(){
@@ -17457,6 +17457,7 @@ window.pwSaveEP=function(){
   task.progress=parseInt((document.getElementById('pw-ep-prog')||{}).value||'0');
   task.tags=_epTags.slice();
   task.description=(document.getElementById('pw-ep-desc')||{}).value||'';
+  window._pwEPDirty=false;
   _save();
   var btn=document.getElementById('pw-ep-save');
   if(btn){var o=btn.textContent;btn.textContent='\u2713 Saved';btn.style.background='#00875A';setTimeout(function(){btn.textContent=o;btn.style.background='';},1400);}
@@ -17601,7 +17602,7 @@ setInterval(function(){if(_wikiEmail())_loadWikiNotifs();},45000);
 /* ── full detail view ────────────────────────────────────────── */
 var _dtid=null,_sd=null,_dtab='description';
 window.pwOpenTask=function(taskId){var S=_gs();if(!S.tasks[taskId])return;_reconcileAll();_dtid=taskId;_sd=JSON.parse(JSON.stringify(S.tasks[taskId]));if(!_sd.activities||!_sd.activities.length)_sd.activities=_defaultActivities();_dtab='description';document.getElementById('pw-board').classList.add('hidden');var det=document.getElementById('pw-detail');det.classList.add('open');_renderDet();};
-window.pwCloseTask=function(){_dtid=null;_sd=null;document.getElementById('pw-board').classList.remove('hidden');var det=document.getElementById('pw-detail');det.classList.remove('open');det.innerHTML='';};
+window.pwCloseTask=function(){_dtid=null;_sd=null;document.getElementById('pw-board').classList.remove('hidden');var det=document.getElementById('pw-detail');det.classList.remove('open');det.innerHTML='';if(window._pwStaleView&&!_pwEditing()){window._pwStaleView=false;pwRefreshView();}};
 function _renderDet(){
   var t=_sd,S=_gs(),curCol='';
   S.cols.forEach(function(c){if(c.tasks.indexOf(t.id)>=0)curCol=c.id;});
@@ -18990,7 +18991,7 @@ window.pwUnblock=function(bid){
    - never applies mid-edit (task panel / endpoint / stage config open, or dragging);
      the change lands on the next tick after you close
    - same-browser tabs sync instantly via the storage event */
-var _pollTimer=null,_pwRemoteTs=null,_pwSaveDirty=false,_pwSyncBusy=false;
+var _pollTimer=null,_pwRemoteTs=null,_pwSaveDirty=false,_pwSyncBusy=false,_pwBase=null,_pwLastWho='',_pwLastWhoAt=0;
 function _pwInd(msg){
   var ind=document.getElementById('pw-poll-ind');
   if(!ind){
@@ -19001,7 +19002,7 @@ function _pwInd(msg){
     host.appendChild(ind);
   }
   ind.textContent=msg;ind.style.opacity='1';
-  clearTimeout(_pwInd._t);_pwInd._t=setTimeout(function(){ind.style.opacity='0';},2200);
+  clearTimeout(_pwInd._t);_pwInd._t=setTimeout(function(){ind.style.opacity='0';},2600);
 }
 function _pwEditing(){
   var det=document.getElementById('pw-detail');
@@ -19009,36 +19010,273 @@ function _pwEditing(){
   var sc=document.getElementById('pw-scfg');
   return !!((det&&det.classList.contains('open'))||(ep&&ep.classList.contains('open'))||(sc&&sc.classList.contains('open'))||window._pwDragging);
 }
-function _pwApplyRemote(container,ts){
-  var keep=_gc().active;
-  _st=_migrate(container);
-  if(keep&&_st.boards.filter(function(b){return b.id===keep;}).length)_st.active=keep;
-  try{localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(_st)));}catch(e){}
-  _pwRemoteTs=ts;
-  pwRefreshView();
-  _pwInd('\u21bb Live update');
+
+/* ── 3-way merge ────────────────────────────────────────────────────────────────
+   Every save and every pull merges  base (last state we both agreed on)  +  local  +  remote.
+   A change only one side made always survives; where both sides changed the same field, the
+   person saving wins. Objects merge key by key, arrays of {id} items merge item by item (so two
+   people adding sub-tasks or log lines to one task both land), deletes win only when the other
+   side did not touch the item. Nothing is overwritten wholesale any more. */
+function _clone(x){return x===undefined?undefined:JSON.parse(JSON.stringify(x));}
+function _isO(x){return !!x&&typeof x==='object'&&!Array.isArray(x);}
+function _deq(a,b){
+  if(a===b)return true;
+  if(typeof a!==typeof b||a===null||b===null||typeof a!=='object')return false;
+  if(Array.isArray(a)!==Array.isArray(b))return false;
+  if(Array.isArray(a)){if(a.length!==b.length)return false;for(var i=0;i<a.length;i++)if(!_deq(a[i],b[i]))return false;return true;}
+  var ka=Object.keys(a),kb=Object.keys(b);
+  if(ka.length!==kb.length)return false;
+  for(var j=0;j<ka.length;j++){var k=ka[j];if(!(k in b)||!_deq(a[k],b[k]))return false;}
+  return true;
 }
+function _akey(x){return _isO(x)?(x.id!==undefined&&x.id!==null?'o:'+x.id:null):'p:'+typeof x+':'+x;}
+function _aidx(arr){
+  var o={order:[],items:{}};
+  for(var i=0;i<arr.length;i++){var k=_akey(arr[i]);if(k===null)return null;if(!(k in o.items))o.order.push(k);o.items[k]=arr[i];}
+  return o;
+}
+function _mArr(b,l,r){
+  var B=_aidx(b),L=_aidx(l),R=_aidx(r);
+  if(!L||!R||!B){return _deq(b,l)?r:l;}   /* items without ids: the saver's copy wins */
+  var primary,secondary;
+  if(!_deq(L.order,B.order)){primary=L.order;secondary=R.order;}else{primary=R.order;secondary=L.order;}
+  var seen={},keys=[];
+  primary.concat(secondary).forEach(function(k){if(!seen[k]){seen[k]=1;keys.push(k);}});
+  var out=[];
+  keys.forEach(function(k){
+    var inL=k in L.items,inR=k in R.items,inB=k in B.items,v;
+    if(inL&&inR)v=_m3(B.items[k],L.items[k],R.items[k]);
+    else if(inL){v=(inB&&_deq(B.items[k],L.items[k]))?undefined:L.items[k];}
+    else if(inR){v=(inB&&_deq(B.items[k],R.items[k]))?undefined:R.items[k];}
+    if(v!==undefined)out.push(v);
+  });
+  return out;
+}
+function _m3(b,l,r){
+  if(_deq(l,r))return l;
+  if(_deq(b,l))return r;
+  if(_deq(b,r))return l;
+  if(_isO(l)&&_isO(r)){
+    var bb=_isO(b)?b:{},out={},seen={},keys=[];
+    Object.keys(l).concat(Object.keys(r)).forEach(function(k){if(!seen[k]){seen[k]=1;keys.push(k);}});
+    keys.forEach(function(k){
+      var inL=k in l,inR=k in r,inB=k in bb,v;
+      if(inL&&inR)v=_m3(bb[k],l[k],r[k]);
+      else if(inL)v=(inB&&_deq(bb[k],l[k]))?undefined:l[k];
+      else v=(inB&&_deq(bb[k],r[k]))?undefined:r[k];
+      if(v!==undefined)out[k]=v;
+    });
+    return out;
+  }
+  if(Array.isArray(l)&&Array.isArray(r))return _mArr(Array.isArray(b)?b:[],l,r);
+  return l;
+}
+function _colOf(data,id){var c=(data&&data.cols||[]).filter(function(c){return(c.tasks||[]).indexOf(id)>=0;})[0];return c?c.id:null;}
+function _boardOf(C,id){return(C&&C.boards||[]).filter(function(b){return b.id===id;})[0]||null;}
+/* after the merge: every task sits in exactly one column, and the column the person who moved it chose wins */
+function _pwFix(m,base,local,remote){
+  (m.boards||[]).forEach(function(mb){
+    var d=mb.data;if(!d||!Array.isArray(d.cols)||!d.cols.length||!d.tasks)return;
+    var lb=_boardOf(local,mb.id),rb=_boardOf(remote,mb.id),bb=_boardOf(base,mb.id);
+    var where={};
+    d.cols.forEach(function(c){c.tasks=(c.tasks||[]).filter(function(id){return d.tasks[id];});c.tasks.forEach(function(id){(where[id]=where[id]||[]).push(c.id);});});
+    Object.keys(d.tasks).forEach(function(id){
+      var at=where[id]||[],lc=lb&&_colOf(lb.data,id),rc=rb&&_colOf(rb.data,id),bc=bb&&_colOf(bb.data,id);
+      var pick=null;
+      if(at.length===1)return;
+      if(at.length>1){
+        if(lc&&lc!==bc&&at.indexOf(lc)>=0)pick=lc;
+        else if(rc&&at.indexOf(rc)>=0)pick=rc;
+        else pick=at[0];
+      }else{
+        pick=(lc&&d.cols.some(function(c){return c.id===lc;}))?lc:((rc&&d.cols.some(function(c){return c.id===rc;}))?rc:d.cols[0].id);
+      }
+      d.cols.forEach(function(c){
+        var has=c.tasks.indexOf(id)>=0;
+        if(c.id===pick&&!has)c.tasks.push(id);
+        if(c.id!==pick&&has)c.tasks=c.tasks.filter(function(x){return x!==id;});
+      });
+    });
+  });
+}
+function _pwMerge(base,local,remote){
+  var b=base||remote;   /* no base yet: treat the cloud as the starting point, so what is on this screen wins */
+  var m=_m3(b,local,remote);
+  if(!m||!Array.isArray(m.boards))m=_clone(local);
+  m=_clone(m);
+  _pwFix(m,b,local,remote);
+  var keep=local&&local.active;
+  m.active=(keep&&_boardOf(m,keep))?keep:(m.active&&_boardOf(m,m.active)?m.active:'');
+  return m;
+}
+/* things open in an editor right now: remote changes to them are held back and merged when you save */
+function _pwHoldSet(){
+  var h={tasks:{},cols:{}},sc=document.getElementById('pw-scfg');
+  if(typeof _epId!=='undefined'&&_epId&&window._pwEPDirty)h.tasks[_epId]=1;   /* an untouched or just-saved panel is not held: it refreshes */
+  if(typeof _dtid!=='undefined'&&_dtid)h.tasks[_dtid]=1;
+  if(sc&&sc.classList.contains('open')&&typeof _cfgColId!=='undefined'&&_cfgColId)h.cols[_cfgColId]=1;
+  return h;
+}
+function _pwHoldFrom(target,source,hold){
+  if(!target||!source||!hold)return target;
+  (target.boards||[]).forEach(function(tb){
+    var sb=_boardOf(source,tb.id);if(!sb||!sb.data||!tb.data)return;
+    Object.keys(hold.tasks).forEach(function(id){
+      tb.data.cols.forEach(function(c){c.tasks=(c.tasks||[]).filter(function(x){return x!==id;});});
+      if(sb.data.tasks&&sb.data.tasks[id]){
+        tb.data.tasks[id]=_clone(sb.data.tasks[id]);
+        var sc=_colOf(sb.data,id),tc=tb.data.cols.filter(function(c){return c.id===sc;})[0]||tb.data.cols[0];
+        if(tc)tc.tasks.push(id);
+      }else delete tb.data.tasks[id];
+    });
+    Object.keys(hold.cols).forEach(function(cid){
+      var scol=(sb.data.cols||[]).filter(function(c){return c.id===cid;})[0],tcol=(tb.data.cols||[]).filter(function(c){return c.id===cid;})[0];
+      if(scol&&tcol)Object.keys(scol).forEach(function(k){if(k!=='tasks')tcol[k]=_clone(scol[k]);});
+    });
+  });
+  return target;
+}
+function _pwKeepFiles(next,old){   /* local-only attachment previews survive an adopt */
+  (old.boards||[]).forEach(function(ob){
+    var nb=_boardOf(next,ob.id);if(!nb||!ob.data)return;
+    Object.keys(ob.data.tasks||{}).forEach(function(id){
+      var ot=ob.data.tasks[id],nt=nb.data.tasks[id];
+      if(!ot||!nt||!ot.files||!nt.files)return;
+      nt.files.forEach(function(f){var o=ot.files.filter(function(x){return x.id===f.id;})[0];if(o&&o.dataUrl&&!f.dataUrl)f.dataUrl=o.dataUrl;});
+    });
+  });
+}
+/* fold a merged state into what is on screen. snap = what local looked like when the merge began */
+function _pwAdopt(merged,snap,hold){
+  var cur=_stripFiles(_gc());
+  var next=(snap&&!_deq(cur,snap))?_pwMerge(snap,cur,merged):_clone(merged);
+  _pwHoldFrom(next,cur,hold);
+  next.active=cur.active&&_boardOf(next,cur.active)?cur.active:(next.active&&_boardOf(next,next.active)?next.active:'');
+  if(_deq(next,cur))return false;
+  var old=_st;
+  _st=_migrate(next);
+  _pwKeepFiles(_st,old);
+  try{localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(_st)));}catch(e){}
+  return true;
+}
+function _pwEpSnap(){try{var t=(typeof _epId!=='undefined'&&_epId)?_gs().tasks[_epId]:null;return t?JSON.stringify(t):'';}catch(e){return'';}}
+function _pwRefreshAfterAdopt(ep0){
+  if(ep0&&_epId&&!window._pwEPDirty&&_pwEpSnap()!==ep0){try{pwEditCard(_epId);}catch(e){}}
+  if(window._pwDragging){window._pwStaleView=true;return;}
+  var det=document.getElementById('pw-detail');
+  if(det&&det.classList.contains('open')){window._pwStaleView=true;return;}   /* board is hidden behind the full-page detail */
+  pwRefreshView();
+}
+function _pwSame(a,b){return !!a&&!!b&&Date.parse(a)===Date.parse(b);}
+function _pwWho(){var u=_curUser()||{};return String(u.name||u.email||'').split('@')[0];}
+
+/* ── write: read the cloud, merge, then write only if nobody wrote in between ── */
+async function _pwPushMerged(){
+  var H={'apikey':TGK_SB_KEY,'Authorization':'Bearer '+TGK_SB_KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+  for(var i=0;i<5;i++){
+    var snap=_stripFiles(_gc());
+    var rows=await sbFetch('/rest/v1/workspace?id=eq.tgk_projects_data&select=data,updated_at&limit=1');
+    var rem=rows&&rows[0],ts=new Date().toISOString(),merged,res;
+    if(!rem||!rem.data){
+      var ok=await sbSet('tgk_projects_data',snap,ts);
+      if(!ok)return false;
+      _pwBase=_clone(snap);_pwRemoteTs=ts;_pwPing(ts);return true;
+    }
+    merged=_pwMerge(_pwBase,snap,rem.data);
+    try{
+      res=await sbFetch('/rest/v1/workspace?id=eq.tgk_projects_data&updated_at=eq.'+encodeURIComponent(rem.updated_at)+'&select=updated_at',{method:'PATCH',headers:H,body:JSON.stringify({data:merged,updated_at:ts})});
+    }catch(e){   /* conditional write not available: plain upsert, still merged */
+      var ok2=await sbSet('tgk_projects_data',merged,ts);
+      if(!ok2)return false;
+      res=[{updated_at:ts}];
+    }
+    if(!res||!res.length)continue;   /* someone saved between our read and write: merge again */
+    var hold=_pwHoldSet(),oldBase=_pwBase;
+    _pwBase=_pwHoldFrom(_clone(merged),oldBase||null,oldBase?hold:null);
+    _pwRemoteTs=ts;
+    var ep0=_pwEpSnap();
+    if(_pwAdopt(merged,snap,hold)){_pwRefreshAfterAdopt(ep0);}
+    _pwPing(ts);
+    return true;
+  }
+  return false;
+}
+
+/* ── read: cheap timestamp check, pull + merge only when it moved ── */
 window.pwSyncNow=async function(initial){
   if(_pwSyncBusy||typeof sbFetch!=='function')return;
   _pwSyncBusy=true;
   try{
-    if(_pwSaveDirty&&!_isSaving)_doSbSave(); // offline save catch-up
+    if(_pwSaveDirty&&!_isSaving)_doSbSave();   /* offline catch-up */
+    if(_isSaving){_pwSyncBusy=false;return;}   /* our own save merges the cloud itself */
     var rows=await sbFetch('/rest/v1/workspace?id=eq.tgk_projects_data&select=updated_at&limit=1');
     var ts=(rows&&rows[0])?rows[0].updated_at:null;
-    if(ts&&ts!==_pwRemoteTs){
-      if(!initial&&_pwEditing()){_pwSyncBusy=false;return;} // retry on next tick after the editor closes
+    if(ts&&!_pwSame(ts,_pwRemoteTs)){
+      if(!initial&&window._pwDragging){_pwSyncBusy=false;return;}
       var full=await sbFetch('/rest/v1/workspace?id=eq.tgk_projects_data&select=data,updated_at&limit=1');
-      if(full&&full[0]&&full[0].data)_pwApplyRemote(full[0].data,full[0].updated_at);
+      if(full&&full[0]&&full[0].data&&!_isSaving){
+        var rd=full[0].data,rts=full[0].updated_at;
+        if(initial||_pwBase===null){
+          var keep=_gc().active;
+          _st=_migrate(_clone(rd));
+          if(keep&&_boardOf(_st,keep))_st.active=keep;
+          try{localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(_st)));}catch(e){}
+          _pwBase=_clone(rd);_pwRemoteTs=rts;
+          pwRefreshView();_pwInd('\u21bb Live update');
+        }else{
+          var snap=_stripFiles(_gc()),hold=_pwHoldSet(),old=_pwBase;
+          var merged=_pwMerge(old,snap,rd);
+          var heldChanged=Object.keys(hold.tasks).some(function(id){
+            return _boardOf(rd,_gc().active)&&!_deq((_boardOf(old,_gc().active)||{data:{tasks:{}}}).data.tasks[id],_boardOf(rd,_gc().active).data.tasks[id]);
+          });
+          _pwBase=_pwHoldFrom(_clone(rd),old,hold);
+          _pwRemoteTs=rts;
+          var ep0=_pwEpSnap();
+          if(_pwAdopt(merged,snap,hold)){
+            _pwRefreshAfterAdopt(ep0);
+            var who=(Date.now()-_pwLastWhoAt<15000)?_pwLastWho:'';
+            _pwInd('\u21bb '+(who?'Updated by '+who:'Live update'));
+          }
+          if(heldChanged)_pwInd('\u26a0 A teammate changed this too \u2014 merged when you save');
+        }
+      }
     }
   }catch(e){}
   _pwSyncBusy=false;
 };
+
+/* ── instant nudge: a Supabase Realtime broadcast tells everyone "I just saved" ──
+   Polling every 3s stays as the fallback if the socket or the library is unavailable. */
+var _pwRT={chan:null,client:null,ok:false,tried:false,t:null};
+function _pwRTStart(){
+  if(_pwRT.tried)return;_pwRT.tried=true;
+  var go=function(){
+    try{
+      if(!window.supabase||!window.supabase.createClient)return;
+      var key=(typeof TGK_SB_JWT!=='undefined'&&TGK_SB_JWT)?TGK_SB_JWT:TGK_SB_KEY;
+      var cl=window.supabase.createClient(TGK_SB_URL,key,{realtime:{params:{eventsPerSecond:5}}});
+      var ch=cl.channel('pw-sync',{config:{broadcast:{self:false}}});
+      ch.on('broadcast',{event:'saved'},function(m){
+        _pwLastWho=(m&&m.payload&&m.payload.who)||'';_pwLastWhoAt=Date.now();
+        clearTimeout(_pwRT.t);_pwRT.t=setTimeout(function(){pwSyncNow(false);},200);
+      }).subscribe(function(st){_pwRT.ok=(st==='SUBSCRIBED');});
+      _pwRT.client=cl;_pwRT.chan=ch;
+    }catch(e){}
+  };
+  if(window.supabase&&window.supabase.createClient)go();
+  else{var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';sc.async=true;sc.onload=go;sc.onerror=function(){};document.head.appendChild(sc);}
+}
+function _pwPing(ts){try{if(_pwRT.chan&&_pwRT.ok)_pwRT.chan.send({type:'broadcast',event:'saved',payload:{ts:ts,who:_pwWho()}});}catch(e){}}
+
 window.pwStartPolling=function(){
   if(_pollTimer)clearInterval(_pollTimer);
-  _pollTimer=setInterval(function(){pwSyncNow(false);},5000);
-  pwSyncNow(_pwRemoteTs===null); // immediate catch-up on entry; first ever run applies the cloud copy
+  _pollTimer=setInterval(function(){pwSyncNow(false);},3000);
+  pwSyncNow(_pwBase===null); // immediate catch-up on entry; the first run applies the cloud copy
+  _pwRTStart();
   if(!window._pwSyncWired){
     window._pwSyncWired=true;
+    var _ov=document.getElementById('pw-ep-ov');
+    if(_ov)['input','change','click'].forEach(function(ev){_ov.addEventListener(ev,function(e){if(e.target&&e.target.closest&&e.target.closest('#pw-ep-save'))return;window._pwEPDirty=true;},true);});
     document.addEventListener('visibilitychange',function(){if(!document.hidden&&_pollTimer)pwSyncNow(false);});
     window.addEventListener('storage',function(ev){ // another tab in this same browser saved
       if(ev.key!==PW_KEY||!ev.newValue||_pwEditing())return;
@@ -19091,7 +19329,7 @@ window.pwUndo=function(){
     localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(_gc())));
     localStorage.setItem('tgk_projects_data_cache',JSON.stringify(_stripFiles(_gc())));
     // Also push to Supabase
-    if(typeof sbSet==='function')sbSet('tgk_projects_data',_stripFiles(_gc())).catch(function(){});
+    _pwQueueSave();
   }catch(e){}
   _updateUndoBtn();
   pwRenderBoard();
@@ -19479,7 +19717,7 @@ window.pwNewBoard=function(){
   var b={id:_uid(),name:name.trim(),icon:pick[1],color:pick[0],desc:'',data:_blankData()};
   C.boards.push(b);
   try{localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(C)));}catch(e){}
-  if(typeof sbSet==='function')sbSet('tgk_projects_data',_stripFiles(C)).catch(function(){});
+  _pwQueueSave();
   pwOpenBoard(b.id);
 };
 
@@ -19489,7 +19727,7 @@ window.pwRenameBoard=function(id,ev){
   var nn=prompt('Rename project:',b.name);if(nn===null)return;nn=nn.trim();if(!nn)return;
   b.name=nn;
   try{localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(C)));}catch(e){}
-  if(typeof sbSet==='function')sbSet('tgk_projects_data',_stripFiles(C)).catch(function(){});
+  _pwQueueSave();
   pwRenderDash();
   var nm=document.getElementById('pw-hdr-boardname');if(nm&&_gc().active===id)nm.textContent=nn;
 };
@@ -19503,7 +19741,7 @@ window.pwDeleteBoard=function(id,ev){
   C.boards=C.boards.filter(function(x){return x.id!==id;});
   if(C.active===id)C.active='';
   try{localStorage.setItem(PW_KEY,JSON.stringify(_stripFiles(C)));}catch(e){}
-  if(typeof sbSet==='function')sbSet('tgk_projects_data',_stripFiles(C)).catch(function(){});
+  _pwQueueSave();
   pwShowDash();
 };
 
