@@ -3222,6 +3222,22 @@ html[data-theme="dark"] body #view-projects .pw-dash-sub{color:#b3bdc5!important
 html[data-theme="dark"] body #pw-detail .oo-tab:not(.on){color:#b3bdc5!important}
 html[data-theme="dark"] body #pw-detail .oo-tab:not(.on):hover{color:#fff!important}
 html[data-theme="dark"] body #pw-ep-pri-row>span:not(.pw-pri){background:#2b3238!important;color:#dfe5ea!important}
+/* dark mode: let the crest show (lighter tint over it) and drop the white panels */
+html[data-theme="dark"] body .cc-view,html[data-theme="dark"] body #view-home,html[data-theme="dark"] body #view-toolbox,html[data-theme="dark"] body #view-ideas,html[data-theme="dark"] body #view-fbgroups,html[data-theme="dark"] body #view-projects{background:rgba(15,17,19,.24)!important}
+html[data-theme="dark"] body #view-projects :is(#pw-dash,#pw-subs,#pw-board){background:transparent!important}
+html[data-theme="dark"] body #view-projects :is(.pw-back-btn,.pw-pcard-act,.pw-cat-n){background:#2a3036!important;color:#dfe5ea!important}
+html[data-theme="dark"] body #view-projects .pw-pcard-act:hover{background:#38414a!important;color:#fff!important}
+html[data-theme="dark"] body #view-projects :is(.pw-dock,#pw-dock){background:rgba(21,25,28,.92)!important;border-bottom-color:#2b3238!important}
+html[data-theme="dark"] body #view-projects .pw-dchip:not(.on),html[data-theme="dark"] body #view-projects .pw-dock-btn{background:#1f2428!important;color:#e6ebef!important;border-color:#3b434a!important}
+html[data-theme="dark"] body #view-projects .pw-dchip:not(.on) b{background:#323a41!important;color:#dfe5ea!important}
+html[data-theme="dark"] body #view-projects .pw-dchip:not(.on):hover,html[data-theme="dark"] body #view-projects .pw-dock-btn:hover{border-color:#2ABFAA!important}
+html[data-theme="dark"] body #view-projects .pw-cat{background:rgba(255,255,255,.03)!important}
+html[data-theme="dark"] body #view-projects .pw-life-d:not(.ck){background:#2e353b!important;border-color:#4b555e!important}
+html[data-theme="dark"] body #view-projects .pw-life-d.cur:not(.ck){background:#161a1d!important;border-color:var(--lc,#2ABFAA)!important;box-shadow:0 0 0 2px rgba(42,191,170,.35)!important}
+html[data-theme="dark"] body #view-projects .pw-pcard-new{background:rgba(255,255,255,.04)!important}
+html[data-theme="dark"] body #view-projects :is(.pw-pcard-bar,.pw-card-prog){background:#2b3238!important}
+html[data-theme="dark"] body #view-projects .pw-pcard-new :is(.pw-pcard-new-plus,.pw-pcard-new-lbl){color:#c3ccd3!important}
+html[data-theme="dark"] body #view-projects .pw-add-stage,html[data-theme="dark"] body #view-projects .pw-cat-newcol{color:#c3ccd3!important;border-color:#56606a!important}
 html[data-theme="dark"] body #pw-detail .oo-tabs{background:transparent!important}
 </style>
 </head>
@@ -17235,7 +17251,6 @@ window.pwRenderBoard=function(){
       var _se=document.createElement('div');_se.className='pw-col-stats';
       var _p=[];
       if(live)_p.push('<span class="pw-col-stat live">● '+live+' live</span>');
-      if(cost>0)_p.push('<span class="pw-col-stat cost">$'+cost.toFixed(0)+' BOM</span>');
       if(_p.length){_se.innerHTML=_p.join('');var _cb=_colEl.querySelector('.pw-col-body');if(_cb)_colEl.insertBefore(_se,_cb);}
     })();
   });
@@ -17341,7 +17356,6 @@ function _mkCard(task,colId){
   var badges='';
   if(task.sku&&task.sku.status==='active')badges+='<span class="pw-card-badge pw-badge-live">● Live</span>';
   if(_isBundle(task)){var _bi=(task.bundle.items||[]).filter(function(x){return x.sku;});badges+='<span class="pw-card-badge pw-badge-bundle" title="'+_esc((task.finishedSku?'Kit '+task.finishedSku+': ':'Kit: ')+_bi.map(function(x){return x.qty+'\u00d7 '+x.sku;}).join(', '))+'">&#128230; Bundle'+(_bi.length?' \u00b7 '+_bi.length:'')+'</span>';}
-  if(task.bom&&task.bom.length){var bc=task.bom.reduce(function(s,r){return s+(parseFloat(r.qty)||0)*(parseFloat(r.cost)||0);},0);if(bc>0)badges+='<span class="pw-card-badge pw-badge-bom">$'+bc.toFixed(2)+'</span>';}
   // Days in stage
   var daysBadge='';
   if(task.stageEnteredAt){var d=Math.floor((Date.now()-new Date(task.stageEnteredAt).getTime())/86400000);if(d>0)daysBadge='<span class="pw-days-badge">'+d+'d</span>';}
