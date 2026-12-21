@@ -3459,6 +3459,11 @@ html[data-theme="dark"] body #pw-detail .oo-tabs{background:transparent!importan
       <span class="cc-badge badge-live">NEW</span>
       <span class="cc-drag-handle">&#8942;</span>
     </button>
+    <button class="cc-navbtn" id="cc-nav-partsintel" onclick="showView('partsintel')" draggable="true">
+      <div class="cc-icon" style="background:rgba(42,191,170,.15);color:#2ABFAA">&#128269;</div>
+      Parts Intelligence
+      <span class="cc-drag-handle">&#8942;</span>
+    </button>
     <button class="cc-navbtn" id="cc-nav-social" onclick="showView('social')" draggable="true">
       <div class="cc-icon" style="background:rgba(224,123,40,.15);color:#E07B28">&#128247;</div>
       Social Engine
@@ -3588,6 +3593,7 @@ html[data-theme="dark"] body #pw-detail .oo-tabs{background:transparent!importan
       <div class="mod-card ac-teal" onclick="openHarnessBuilder()" data-mid="harness"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128268;</div><div class="mod-card-name">Harness Builder</div><div class="mod-card-cat">Wiring &middot; Pinouts &middot; Supabase</div><div class="mod-card-desc">Design wiring harnesses &mdash; schematic, bundle layout with real lengths, wire list, BOM, and build checks. Shared with the team.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">Engineering</span></div><span class="mod-card-arrow">Open &rarr;</span></div></div>
       <div class="mod-card ac-teal" onclick="showView('box')" data-mid="box"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128230;</div><div class="mod-card-name">Box Selector</div><div class="mod-card-cat">Shipping &middot; Packing &middot; 3D</div><div class="mod-card-desc">Build an order, run the 3D bin-packing algorithm and get the optimal shipping box in seconds.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">Shipping</span></div><div style="display:flex;align-items:center;gap:7px"><div class="bdot" id="bdot-box"></div><span class="mod-card-arrow">Open &rarr;</span></div></div></div>
       <div class="mod-card ac-teal" onclick="showView('fitment')" data-mid="fitment"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128663;</div><div class="mod-card-name">Fitment</div><div class="mod-card-cat">Vehicle fitment for the website, ERP &amp; dealer list</div></div>
+      <div class="mod-card ac-teal" onclick="showView('partsintel')" data-mid="partsintel"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128269;</div><div class="mod-card-name">Parts Intelligence</div><div class="mod-card-cat">Parts research, evidence, competitors &amp; opportunities</div></div>
       <div class="mod-card ac-teal" onclick="openNotes()" data-mid="notes"><div class="mod-card-icon" style="background:rgba(42,191,170,.1)">&#128221;</div><div class="mod-card-name">Notes</div><div class="mod-card-cat">Docs &middot; Wiki &middot; Databases</div><div class="mod-card-desc">Block-editor pages and Notion-style databases &mdash; SOPs, build notes, research logs, linked together.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-gray">Docs</span></div><span class="mod-card-open">Open &rarr;</span></div></div>
       <div class="mod-card ac-purple" onclick="showView('toolbox')" data-mid="toolbox"><div class="mod-card-icon" style="background:rgba(124,58,237,.1)">&#128279;</div><div class="mod-card-name">Toolbox</div><div class="mod-card-cat">External Tools &middot; Links</div><div class="mod-card-desc">Manage external tools and links &mdash; add, organize, and launch from one place.</div><div class="mod-card-footer"><div class="mod-card-tags"><span class="mc-tag mc-live">Live</span><span class="mc-tag mc-purple">External</span></div><span class="mod-card-arrow">Open &rarr;</span></div></div>
     </div>
@@ -16754,8 +16760,8 @@ function erpToast(msg, detail) {
 /* ─── LAYOUT ─────────────────────────────────────────── */
 var LAYOUT_KEY = 'tgk_layout_v3';
 var layout = {
-  visible: ['launch','social','ideas','fbgroups','groupops','box','fitment','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
-  order:   ['launch','social','ideas','fbgroups','groupops','box','fitment','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
+  visible: ['launch','social','ideas','fbgroups','groupops','box','fitment','partsintel','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
+  order:   ['launch','social','ideas','fbgroups','groupops','box','fitment','partsintel','sku','calendar','harness','toolbox','arcade','timeattack','grasshole'],
   pinned:  [],
   custom:  false
 };
@@ -16785,6 +16791,9 @@ function loadLayout() {
   // Group Ops added after Grass Hole (v7.41) - same migration, or a saved layout keeps it hidden.
   if (layout.visible.indexOf('groupops') === -1) layout.visible.push('groupops');
   if (layout.order.indexOf('groupops') === -1) layout.order.push('groupops');
+  // Parts Intelligence Center added after Group Ops (v7.43) - same migration, or a saved layout keeps it hidden.
+  if (layout.visible.indexOf('partsintel') === -1) layout.visible.push('partsintel');
+  if (layout.order.indexOf('partsintel') === -1) layout.order.push('partsintel');
 }
 
 /* ─── RENDER DASHBOARD ───────────────────────────────── */
@@ -16896,7 +16905,7 @@ function dashShowAll(){layout.visible=['launch','social','ideas','fbgroups','gro
 function _fdToggle(id,el){if(!_fd)_fd=[];var i=_fd.indexOf(id);if(i>-1)_fd.splice(i,1);else _fd.push(id);var c=el.querySelector('.fd-chk');if(c)c.classList.toggle('on',_fd.indexOf(id)>-1);}
 var SDEFS=[
   {lbl:'AI-Powered Tools',items:[{id:'launch',icon:'&#128640;',name:'Product Pages'},{id:'social',icon:'&#128247;',name:'Social Engine'},{id:'ideas',icon:'&#128161;',name:'Idea Generator'},{id:'fbgroups',icon:'&#128101;',name:'FB Group Finder'},{id:'groupops',icon:'&#128227;',name:'Group Ops'}]},
-  {lbl:'Operations',items:[{id:'box',icon:'&#128230;',name:'Box Selector'},{id:'fitment',icon:'&#128663;',name:'Fitment'},{id:'sku',icon:'&#127991;',name:'SKU Manager'},{id:'notes',icon:'&#128221;',name:'Notes'},{id:'toolbox',icon:'&#128279;',name:'Toolbox'}]},
+  {lbl:'Operations',items:[{id:'box',icon:'&#128230;',name:'Box Selector'},{id:'fitment',icon:'&#128663;',name:'Fitment'},{id:'partsintel',icon:'&#128269;',name:'Parts Intelligence'},{id:'sku',icon:'&#127991;',name:'SKU Manager'},{id:'notes',icon:'&#128221;',name:'Notes'},{id:'toolbox',icon:'&#128279;',name:'Toolbox'}]},
   {lbl:'Entertainment',items:[{id:'arcade',icon:'&#127918;',name:'Arcade'},{id:'timeattack',icon:'&#127937;',name:'Time Attack'},{id:'grasshole',icon:'&#9971;',name:'Grass Hole'}]}
 ];
 function renderFilterBody(){
@@ -22023,7 +22032,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.42'; /* v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.44'; /* v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
@@ -33472,6 +33481,14 @@ function openGroupOps(tab){
   else { window.open(url, '_blank', 'noopener'); }
 }
 window.openGroupOps = openGroupOps;
+/* v7.44 Parts Intelligence Center (production). Opened by absolute URL like Group Ops; the Command Center owns the sign-in and hands the token over (AUTH_TOKEN). The tool only accepts a token issued by the production project. */
+var PARTSINTEL_URL = 'https://command.tgkmotorsport.com/TGK_PartsIntel.html';
+function openPartsIntel(){
+  var url = PARTSINTEL_URL;
+  if(typeof window.openToolUrl === 'function'){ window.openToolUrl('Parts Intelligence', url, {id:'partsintel', noAuth:false, game:false}); }
+  else { window.open(url, '_blank', 'noopener'); }
+}
+window.openPartsIntel = openPartsIntel;
 /* v7.42 the FB Group Finder is folded into Group Ops. showView('fbgroups') (dashboard card, search, saved layouts) now opens Group Ops' finder.
    openOldGroupFinder() still opens the original Finder; while it is open, its own showView('fbgroups') calls pass straight through.
    To undo: delete the 'fbgroups' line below and the style="display:none" on the fbgroups dashboard card. */
@@ -33480,6 +33497,7 @@ var __fbgOld = false;
   var _sv = window.showView;
   window.showView = function(n){
     if(n === 'groupops'){ openGroupOps(); return; }
+    if(n === 'partsintel'){ openPartsIntel(); return; }
     if(n === 'fbgroups' && !__fbgOld){ var v = document.getElementById('view-fbgroups'); if(!(v && v.classList.contains('active'))){ openGroupOps('find'); return; } }
     return _sv.apply(this, arguments);
   };
