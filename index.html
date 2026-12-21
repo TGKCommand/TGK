@@ -19161,6 +19161,35 @@ window.pwMyWork=function(){
   });
 };
 window.pwOpenMyWork=function(){window._pwWantMine=true;showView('projects');};
+/* Open one project task from outside (the ERP's Master Lookup "Project Workflow" box, or an address ending ?project=boardId:taskId) */
+window.pwOpenProjectTask=function(boardId,taskId){
+  if(!boardId||!taskId)return;
+  showView('projects');
+  var n=0;(function go(){
+    try{
+      var C=_gc();
+      if(C&&C.boards&&C.boards.some(function(b){return b.id===boardId;})){
+        C.active=boardId;
+        if(_gs().tasks[taskId]){
+          pwOpenSub('all');pwOpenTask(taskId);
+          var det=document.getElementById('pw-detail');if(det&&det.classList.contains('open')){if(!go._v){go._v=1;setTimeout(function(){var d2=document.getElementById('pw-detail');if(!d2||!d2.classList.contains('open')){go._v=0;n=0;go();}},900);}return;}
+        }
+      }
+    }catch(e){}
+    if(n++<40)setTimeout(go,300);
+  })();
+};
+window.addEventListener('message',function(e){
+  var d=e&&e.data;if(!d||d.source!=='TGK_ERP'||d.type!=='OPEN_PROJECT')return;
+  var host='';try{host=new URL(e.origin).hostname;}catch(x){}
+  if(!/(^|\.)tgkmotorsport\.com$/.test(host))return;
+  window.pwOpenProjectTask(String(d.boardId||''),String(d.taskId||''));
+});
+(function(){
+  var m=(location.search||'').match(/[?&]project=([^&:]+):([^&]+)/);if(!m)return;
+  var b=decodeURIComponent(m[1]),t=decodeURIComponent(m[2]),n=0;
+  (function wait(){var lg=document.getElementById('cc-login');if(lg&&lg.offsetParent!==null&&n++<120){setTimeout(wait,500);return;}window.pwOpenProjectTask(b,t);})();
+})();
 function _pwGoMine(){
   var me=_myId(),C=_gc();if(!me)return false;
   var calc=_mwCalc(C,me),best=null,top=-1;
