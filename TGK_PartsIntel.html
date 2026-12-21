@@ -207,7 +207,7 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v0.2.0';
+var PIC_VERSION = 'v0.3.0';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var SANDBOX_REF = 'jorrsiirfvvdovabdubh';
 var SB_URL = 'https://' + SANDBOX_REF + '.supabase.co';
@@ -224,7 +224,7 @@ function when(t) { if (!t) return ''; var d = new Date(t); return isNaN(d) ? '' 
 function num(n) { return n == null ? 0 : Number(n); }
 
 /* ------------------------------------------------------------------ session (sandbox auth) */
-var S = { sess: null, me: '', admin: false, ccEmail: '', data: {}, view: 'overview', sel: {}, filt: { pf: 'all', pc: 'all', pq: '', vq: '', cq: '' }, poll: null };
+var S = { sess: null, me: '', admin: false, ccEmail: '', data: {}, view: 'overview', sel: { veh: null }, prefill: null, filt: { pf: 'all', pc: 'all', pk: 'all', pq: '', vq: '', vy: '', vmake: '', cq: '', ck: 'all', cv: 'all', alljobs: false }, poll: null };
 function jwtPayload(t) { try { var p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return JSON.parse(atob(p)); } catch (e) { return {}; } }
 function loadSess() {
   try {
@@ -269,11 +269,14 @@ async function api(path, opt) {
 function rpc(name, body) { return api('rpc/' + name, { method: 'POST', body: body || {} }); }
 var Q = {
   vehicles: 'pi_vehicles?select=*&order=make,model,year_from',
-  parts: 'pi_vehicle_parts?select=id,vehicle_id,position,status,component,created_at,evidence_id,part:pi_part_numbers(id,number,kind,description,lifecycle,mfr:pi_manufacturers(name)),ev:pi_evidence(id,evidence_type,claim,quote,confidence,extracted,retrieved_at,src:pi_sources(url,title,domain,source_type,http_status,last_retrieved_at))&order=created_at.desc&limit=1000',
+  parts: 'pi_vehicle_parts?select=id,vehicle_id,position,status,component,applicability,created_at,evidence_id,part:pi_part_numbers(id,number,kind,description,lifecycle,mfr:pi_manufacturers(name)),ev:pi_evidence(id,project_id,evidence_type,claim,quote,confidence,extracted,retrieved_at,src:pi_sources(url,title,domain,source_type,http_status,last_retrieved_at))&order=created_at.desc&limit=1000',
+  pnums: 'pi_part_numbers?select=id,number,kind,description,lifecycle,mfr:pi_manufacturers(name)&order=number&limit=2000',
+  xevd: 'pi_crossref_evidence?select=crossref_id,stance,ev:pi_evidence(id,project_id,evidence_type,claim,quote,confidence,extracted,retrieved_at,src:pi_sources(url,title,domain,source_type,http_status))&limit=1000',
+  oppv: 'pi_opportunity_vehicles?select=opportunity_id,vehicle_id&limit=1000',
   specs: 'pi_component_specs?select=id,part_number_id,spec_key,value_text,value_num,unit,evidence_id&limit=1000',
   xrefs: 'pi_crossrefs?select=id,relation,confidence,status,notes,created_at,l:pi_part_numbers!left_part_id(id,number,kind,description),r:pi_part_numbers!right_part_id(id,number,kind,description)&order=created_at.desc&limit=500',
   xev: 'pi_crossref_evidence?select=crossref_id,evidence_id,stance&limit=1000',
-  comps: 'pi_competitor_products?select=*,mfr:pi_manufacturers(name),src:pi_sources(url,title,domain,source_type)&order=created_at.desc&limit=500',
+  comps: 'pi_competitor_products?select=*,mfr:pi_manufacturers(name),src:pi_sources(url,title,domain,source_type),ev:pi_evidence(id,project_id,evidence_type,claim,quote,confidence,extracted,retrieved_at,src:pi_sources(url,title,domain,source_type,http_status))&order=created_at.desc&limit=500',
   capps: 'pi_competitor_applications?select=competitor_product_id,vehicle_id&limit=1000',
   opps: 'pi_opportunities?select=*&order=created_at.desc&limit=200',
   projects: 'pi_projects?select=id,title,research_type,input,depth,status,summary,failure_note,created_at,completed_at,owner_id&order=created_at.desc&limit=100',
@@ -289,6 +292,7 @@ async function loadAll() {
   var keys = Object.keys(Q), out = {}, errs = {};
   await Promise.all(keys.map(function (k) { return api(Q[k]).then(function (v) { out[k] = v || []; }, function (e) { errs[k] = e.message; out[k] = []; }); }));
   S.data = out; S.errs = errs; S.loaded = true;
+  if (S.sel.veh === null && (out.vehicles || []).length) S.sel.veh = out.vehicles[0].id;
   try { S.admin = (await rpc('pi_is_admin')) === true; } catch (e) { S.admin = false; }
 }
 
@@ -299,43 +303,11 @@ function isVerified(s) { return VERIFIED.indexOf(s) >= 0; }
 function statusTag(s) { var c = isVerified(s) ? 'g' : s === 'strong_evidence' ? 't' : s === 'rejected' ? 'r' : 'y'; return '<span class="pl ' + c + '">' + esc(STATUS_LABEL[s] || s) + '</span>'; }
 function compTag(c) { if (!c) return '<span class="pl x">not classified</span>'; var m = { link_rod: ['t', 'Lowering link'], sensor_with_link: ['y', 'Sensor with link'], sensor_only: ['r', 'Sensor only'], unknown: ['x', 'Unknown'] }[c] || ['x', c]; return '<span class="pl ' + m[0] + '">' + esc(m[1]) + '</span>'; }
 function evMode(ev) { return ev && ev.extracted && ev.extracted.mode ? ev.extracted.mode : ''; }
-function evidenceBasis(ev) {
-  if (!ev) return { t: 'No evidence record is attached', c: 'bad' };
-  var m = evMode(ev), ty = ev.evidence_type;
-  if (m === 'url_only') return { t: 'URL only. The AI named a page but the quote was not found in the text the search returned for that page. Treated as an AI summary, confidence capped.', c: 'warn' };
-  if (m === 'quote_verified') return { t: 'Quote found in the text the search returned for the same page (search excerpt, not a fetched full page).', c: 'ok' };
-  return { t: 'Evidence type ' + ty + (m ? ', mode ' + m : '') + '.', c: 'warn' };
-}
-function whyStatus(vp) {
-  var ev = vp.ev, why = [], cls = 'warn';
-  if (isVerified(vp.status)) { cls = 'ok'; why.push('Status ' + vp.status + ' was approved by an administrator, and the database only allows it with matching evidence of type ' + (vp.status === 'verified_manufacturer' ? 'manufacturer or OEM document' : vp.status === 'verified_oem_doc' ? 'OEM document' : vp.status.replace('verified_', '')) + '.'); }
-  else if (vp.status === 'rejected') { cls = 'bad'; why.push('Rejected.'); }
-  else { why.push('Unverified: no administrator has approved a verification for this record.'); }
-  if (!isVerified(vp.status)) {
-    if (!ev) why.push('There is no evidence record.');
-    else {
-      var b = evidenceBasis(ev); why.push(b.t);
-      if (['manufacturer', 'oem_doc'].indexOf(ev.evidence_type) < 0) why.push('Evidence type is "' + ev.evidence_type + '", which is not manufacturer or OEM documentation, so it cannot support a manufacturer or OEM verification.');
-      if (ev.src && ev.src.source_type === 'retailer') why.push('The source is a retailer. A retailer page is never treated as manufacturer proof.');
-    }
-  }
-  if (vp.component === 'unknown') why.push('Component type could not be established from the text, so it stays restricted: no dimensions, no cross-references, no competitor status, no score.');
-  if (vp.component === 'sensor_with_link') why.push('Classified as a ride-height sensor assembly that includes a linkage. It is kept separate from lowering links.');
-  return { cls: cls, items: why };
-}
 function vehLabel(v) { return v ? [v.make, v.model, v.chassis_code || v.generation].filter(Boolean).join(' ') + (v.year_from ? ' (' + v.year_from + (v.year_to ? '-' + v.year_to : '+') + ')' : '') : 'unknown vehicle'; }
 function vById(id) { return (S.data.vehicles || []).filter(function (v) { return v.id === id; })[0]; }
 function jobFor(pid) { return (S.data.jobs || []).filter(function (j) { return j.project_id === pid; })[0]; }
 function stepsFor(jid) { return (S.data.steps || []).filter(function (s) { return s.job_id === jid; }); }
 function progFor(jid) { return (S.data.progress || []).filter(function (p) { return p.job_id === jid; })[0]; }
-function rejections() {
-  var out = [];
-  (S.data.steps || []).forEach(function (s) {
-    var o = s.output || {}; var r = o.rejected;
-    if (Array.isArray(r)) r.forEach(function (x) { out.push({ step: s, reason: typeof x === 'string' ? x : JSON.stringify(x) }); });
-  });
-  return out;
-}
 
 /* ------------------------------------------------------------------ UI pieces (TGK Command Center tool skin: same classes as Group Ops / Fitment) */
 var SECTIONS = [['overview', 'Overview'], ['vehicles', 'Vehicle Research'], ['parts', 'Parts Database'], ['research', 'Research Center'], ['xref', 'Cross-Reference'], ['comp', 'Competitors'], ['opp', 'Opportunities']];
@@ -360,115 +332,260 @@ function box(cls, html) { return cls === 'ok' ? '<div class="note">' + html + '<
 function sec(t) { return '<div class="lb sec">' + esc(t) + '</div>'; }
 
 /* evidence drill-down for a vehicle part */
+
+/* ------------------------------------------------------------------ vehicle context (the selected vehicle drives every tab) */
+var COMP_LABEL = { link_rod: 'Lowering link', sensor_with_link: 'Sensor with link', sensor_only: 'Sensor only', unknown: 'Unknown', none: 'Not classified' };
+var APPL_LABEL = { confirmed: ['g', 'Fit confirmed on page'], family_only: ['y', 'Family or platform only'], ambiguous: ['x', 'Fit not established'] };
+function applTag(a) { var m = APPL_LABEL[a] || ['x', 'Fit not established']; return pill(m[0], m[1]); }
+var BASIS_LABEL = { full_page: ['g', 'Found on fetched page'], page_mismatch: ['r', 'Not on fetched page'], search_snippet: ['y', 'Search snippet only'], inaccessible: ['y', 'Page not accessible'], url_only: ['y', 'URL only'] };
+function basisTag(b) { var m = BASIS_LABEL[b]; return m ? pill(m[0], m[1]) : pill('x', 'no basis recorded'); }
+function kindLabel(k) { return k === 'oem' ? 'OEM' : k === 'aftermarket' ? 'Aftermarket' : k === 'tgk' ? 'TGK' : (k || '-'); }
+function vparts(vid) { return (S.data.parts || []).filter(function (p) { return !vid || p.vehicle_id === vid; }); }
+function sameVeh(v) { return v ? vehLabel(v) : 'all vehicles'; }
+function domOf(c) { return (c.src && c.src.domain) || (String(c.url || '').match(/^https?:\/\/(?:www\.)?([^\/?#]+)/i) || [])[1] || ''; }
+function verifiedPrice(c) { return c.price != null && c.basis === 'full_page' && !!c.ev && ['ai_summary', 'platform_inference', 'manual_note'].indexOf(c.ev.evidence_type) < 0; }
+function compsFor(vid) { var ids = {}; (S.data.capps || []).forEach(function (a) { if (!vid || a.vehicle_id === vid) ids[a.competitor_product_id] = 1; }); return (S.data.comps || []).filter(function (c) { return ids[c.id]; }); }
+function xrefsFor(vid) { var pn = {}; vparts(vid).forEach(function (p) { if (p.part) pn[p.part.id] = 1; }); return (S.data.xrefs || []).filter(function (r) { return r.l && r.r && (pn[r.l.id] || pn[r.r.id]); }); }
+function evCount(rid) { return (S.data.xev || []).filter(function (e) { return e.crossref_id === rid && e.stance === 'supports'; }).length; }
+function matchState(r) {
+  if (!r) return ['x', 'Insufficient evidence'];
+  if (r.status === 'rejected' || r.relation === 'not_compatible') return ['r', 'Rejected'];
+  if (r.relation === 'direct_interchange' && isVerified(r.status) && evCount(r.id) > 0) return ['g', 'Confirmed'];
+  if (r.relation === 'direct_interchange' || r.relation === 'potential_interchange') return ['y', 'Potential match'];
+  return ['x', 'Insufficient evidence'];
+}
+function vehBar() {
+  var vs = S.data.vehicles || [], v = vById(S.sel.veh), vid = S.sel.veh || '';
+  var sel = '<select class="in" id="vsel" aria-label="Selected vehicle"><option value="">All vehicles</option>' + vs.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === vid ? ' selected' : '') + '>' + esc(vehLabel(x)) + '</option>'; }).join('') + '</select>';
+  var ps = vparts(vid), cls = {}; ps.forEach(function (p) { cls[p.component || 'none'] = 1; });
+  var oem = {}; ps.forEach(function (p) { if (p.part && p.part.kind === 'oem') oem[p.part.id] = 1; });
+  var sc = (S.data.opps || []).filter(function (o) { return !vid || (S.data.oppv || []).some(function (x) { return x.opportunity_id === o.id && x.vehicle_id === vid; }); }).length;
+  var st = [['vehicles', 'Vehicle', v ? vehLabel(v) : 'all'], ['vehicles', 'Component', Object.keys(cls).length + ' class(es)'], ['parts', 'OEM part', Object.keys(oem).length], ['xref', 'Cross-reference', xrefsFor(vid).length], ['comp', 'Competitor products', compsFor(vid).length], ['opp', 'Opportunity', sc ? sc + ' scored' : 'not scored']];
+  var cur = { vehicles: 0, parts: 2, xref: 3, comp: 4, opp: 5, research: 0 }[S.view];
+  return '<div class="cd"><div class="bar"><span class="lb">Vehicle</span>' + sel + '<span class="mu sm">Every tab below is filtered to this vehicle.</span></div><div class="bar" id="pathbar" role="navigation" aria-label="Research path">' + st.map(function (s, i) {
+    return '<button type="button" class="bt sm' + (i === cur ? ' tl' : '') + '" data-view="' + s[0] + '">' + (i + 1) + '. ' + esc(s[1]) + ': ' + esc(s[2]) + '</button>'; }).join('<span class="mu">&rarr;</span>') + '</div></div>';
+}
+
+/* ------------------------------------------------------------------ evidence wording (from what the engine really recorded) */
+function evidenceBasis(ev) {
+  if (!ev) return { t: 'No evidence record is attached', c: 'bad' };
+  var x = ev.extracted || {}, b = x.basis, m = evMode(ev);
+  if (b === 'full_page') return { t: 'The quote was found in the text of the page the engine fetched (' + (x.page_title ? '"' + x.page_title + '", ' : '') + 'retrieved ' + (when(x.retrieved_at) || 'time not recorded') + ').', c: 'ok' };
+  if (b === 'page_mismatch') return { t: 'The page was fetched but the quoted passage is NOT on it. The finding is kept as unverified.', c: 'bad' };
+  if (b === 'search_snippet') return { t: 'Only the search tool\'s short excerpt supports this. The page itself was not read (' + (x.fetch_reason || 'reason not recorded') + '), so it is unverified.', c: 'warn' };
+  if (b === 'inaccessible') return { t: 'The page could not be read (' + (x.fetch_reason || 'reason not recorded') + '). The finding is kept as unverified.', c: 'warn' };
+  if (b === 'url_only' || m === 'url_only') return { t: 'URL only. A page was named but nothing was checked against its text. Treated as an AI summary, confidence capped. (Recorded before page fetching existed or the page was never read.)', c: 'warn' };
+  if (m === 'quote_verified') return { t: 'Quote found in the text the search returned for the same page (search excerpt, not a fetched full page). Older record.', c: 'warn' };
+  return { t: 'Evidence type ' + ev.evidence_type + (m ? ', mode ' + m : '') + '.', c: 'warn' };
+}
+function whyStatus(vp) {
+  var ev = vp.ev, why = [], cls = 'warn';
+  if (isVerified(vp.status)) { cls = 'ok'; why.push('Status ' + vp.status + ' was approved by an administrator, and the database only allows it with matching evidence of type ' + (vp.status === 'verified_manufacturer' ? 'manufacturer or OEM document' : vp.status === 'verified_oem_doc' ? 'OEM document' : vp.status.replace('verified_', '')) + '.'); }
+  else if (vp.status === 'rejected') { cls = 'bad'; why.push('Rejected.'); }
+  else { why.push('Unverified: no administrator has approved a verification for this record.'); }
+  if (!isVerified(vp.status)) {
+    if (!ev) why.push('There is no evidence record.');
+    else {
+      var b = evidenceBasis(ev); why.push(b.t);
+      if (['manufacturer', 'oem_doc'].indexOf(ev.evidence_type) < 0) why.push('Evidence type is "' + ev.evidence_type + '", which is not manufacturer or OEM documentation, so it cannot support a manufacturer or OEM verification.');
+      if (ev.src && ev.src.source_type === 'retailer') why.push('The source is a retailer. A retailer page is never treated as manufacturer proof.');
+    }
+  }
+  if (vp.applicability === 'confirmed') why.push('The source page names this vehicle next to the part number, so fit for this vehicle is confirmed on the page.');
+  else if (vp.applicability === 'family_only') why.push('The page mentions the vehicle family or platform only. Fit for this exact vehicle is not established.');
+  else why.push('Fit for this exact vehicle is not established by any retrieved page.');
+  if (vp.component === 'unknown') why.push('Component type could not be established from the quoted passage, so it stays restricted: no dimensions, no cross-references, no competitor status, no score.');
+  if (vp.component === 'sensor_with_link') why.push('Classified as a ride-height sensor assembly that includes a linkage. It is kept separate from lowering links.');
+  return { cls: cls, items: why };
+}
+function evDetail(ev) {
+  if (!ev) return emptyBox('No evidence record is attached.');
+  var b = evidenceBasis(ev), x = ev.extracted || {}, h = box(b.c, '<div>' + esc(b.t) + '</div>');
+  h += kv([['Evidence type', ev.evidence_type], ['Confidence', ev.confidence + ' / 100'], ['Retrieved', when(x.retrieved_at || ev.retrieved_at)], ['Claim', ev.claim]]);
+  h += sec('Supporting quote (as the model gave it)') + (ev.quote ? '<div class="note">' + esc(ev.quote) + '</div>' : '<p class="mu">No supporting quote was stored.</p>');
+  if (x.passage) h += sec('Passage found on the fetched page') + '<div class="note">' + esc(x.passage) + '</div>';
+  if (ev.src) h += sec('Source') + kv([['Page title', x.page_title || ev.src.title], ['Domain', ev.src.domain], ['Source type', ev.src.source_type], ['URL', link(ev.src.url), 1], ['HTTP status', ev.src.http_status == null ? 'page text was not fetched' : ev.src.http_status]]);
+  if (x.applicability) h += sec('Fit for the target vehicle') + kv([['Result', applTag(x.applicability), 1], ['Why', x.applicability_reason], ['Passage', x.applicability_passage]]);
+  return h;
+}
+
+/* ------------------------------------------------------------------ drawers */
 function partDetail(id) {
   var vp = (S.data.parts || []).filter(function (x) { return x.id === id; })[0]; if (!vp) return;
-  var ev = vp.ev, w = whyStatus(vp), v = vById(vp.vehicle_id);
+  var w = whyStatus(vp), v = vById(vp.vehicle_id);
   var specs = (S.data.specs || []).filter(function (s) { return vp.part && s.part_number_id === vp.part.id; });
   var h = box(w.cls, '<div><b>Why ' + esc((STATUS_LABEL[vp.status] || vp.status)).toLowerCase() + '</b><ul class="ul">' + w.items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul></div>');
-  h += sec('Record') + kv([['Part number', vp.part && vp.part.number], ['Kind', vp.part && vp.part.kind], ['Manufacturer', vp.part && vp.part.mfr && vp.part.mfr.name], ['Description', vp.part && vp.part.description], ['Lifecycle', vp.part && vp.part.lifecycle], ['Position', vp.position], ['Status', statusTag(vp.status), 1], ['Classification', compTag(vp.component), 1], ['Researched for', vehLabel(v)]]);
-  h += '<div class="note" style="margin-top:12px"><b>Vehicle applicability</b><br>The database does not yet record whether the source page applies to this exact vehicle. Treat this part as potentially compatible only, never as confirmed fit.</div>';
-  h += sec('Evidence');
-  if (!ev) h += emptyBox('No evidence record is attached to this part.');
-  else {
-    var b = evidenceBasis(ev);
-    h += kv([['Evidence type', ev.evidence_type], ['Confidence', ev.confidence + ' / 100'], ['Retrieved', when(ev.retrieved_at)], ['How it was checked', b.t], ['Claim', ev.claim]]);
-    h += sec('Supporting quote (as stored)') + (ev.quote ? '<div class="note">' + esc(ev.quote) + '</div>' : '<p class="mu">No supporting quote was stored.</p>');
-    if (ev.src) h += sec('Source') + kv([['Page title', ev.src.title], ['Domain', ev.src.domain], ['Source type', ev.src.source_type], ['URL', link(ev.src.url), 1], ['HTTP status', ev.src.http_status == null ? 'page text was not fetched' : ev.src.http_status]]);
-    var ex = ev.extracted || {}, keys = Object.keys(ex);
-    if (keys.length) h += sec('Extracted') + kv(keys.map(function (k) { return [k, typeof ex[k] === 'object' ? JSON.stringify(ex[k]) : ex[k]]; }));
-  }
-  h += sec('Specifications') + (specs.length ? kv(specs.map(function (s) { return [s.spec_key, (s.value_text || s.value_num) + (s.unit ? ' ' + s.unit : '')]; })) : '<p class="mu">No dimensions or specifications are stored for this part.</p>');
+  h += sec('Record') + kv([['Part number', vp.part && vp.part.number], ['Designation', kindLabel(vp.part && vp.part.kind)], ['Manufacturer', vp.part && vp.part.mfr && vp.part.mfr.name], ['Description', vp.part && vp.part.description], ['Position', vp.position], ['Status', statusTag(vp.status), 1], ['Classification', compTag(vp.component), 1], ['Fit for this vehicle', applTag(vp.applicability), 1], ['Researched for', vehLabel(v)]]);
+  h += sec('Evidence') + evDetail(vp.ev);
+  h += sec('Specifications') + (specs.length && vp.component !== 'unknown' ? kv(specs.map(function (s) { return [s.spec_key, (s.value_text || s.value_num) + (s.unit ? ' ' + s.unit : '')]; })) : '<p class="mu">No dimensions or specifications are stored for this part' + (vp.component === 'unknown' ? ' (unknown components never get any).' : '.') + '</p>');
   openDrawer((vp.part && vp.part.number) || 'Part', h);
 }
+function catalogDetail(pnid) {
+  var pn = (S.data.pnums || []).filter(function (x) { return x.id === pnid; })[0]; if (!pn) return;
+  var recs = (S.data.parts || []).filter(function (p) { return p.part && p.part.id === pnid; });
+  var classes = {}; recs.forEach(function (r) { classes[r.component || 'none'] = 1; });
+  var unk = recs.length && recs.every(function (r) { return !r.component || r.component === 'unknown'; });
+  var h = (unk || !recs.length) ? box('warn', '<div><b>Not confirmed.</b> ' + (recs.length ? 'No quoted passage proves what kind of component this is. It stays restricted: no dimensions, no cross-reference, no competitor status and no score.' : 'This number is not linked to any vehicle yet.') + '</div>') : '';
+  h += sec('Part') + kv([['Name', pn.description || pn.number], ['Part number', pn.number], ['Manufacturer', pn.mfr && pn.mfr.name], ['Designation', kindLabel(pn.kind)], ['Lifecycle', pn.lifecycle], ['Classification', Object.keys(classes).map(function (k) { return compTag(k === 'none' ? null : k); }).join(' ') || '-', 1]]);
+  h += sec('Associated vehicles (click a row for its evidence)') + table(['Vehicle', 'Position', 'Classification', 'Fit', 'Status', 'Evidence'], recs.map(function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td>' + esc(vehLabel(vById(p.vehicle_id))) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + applTag(p.applicability) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : 'none') + '</td></tr>'; }), { empty: 'Not linked to a vehicle.' });
+  var sp = (S.data.specs || []).filter(function (s) { return s.part_number_id === pnid; });
+  h += sec('Dimensions and specifications') + (sp.length ? kv(sp.map(function (s) { return [s.spec_key, (s.value_text || s.value_num) + (s.unit ? ' ' + s.unit : '')]; })) : '<p class="mu">None stored. Nothing is estimated.</p>');
+  var xr = (S.data.xrefs || []).filter(function (r) { return r.l && r.r && (r.l.id === pnid || r.r.id === pnid); });
+  h += sec('Cross-references') + table(['Other part', 'Match state', 'Relation'], xr.map(function (r) { var o = r.l.id === pnid ? r.r : r.l, ms = matchState(r); return '<tr class="click" data-xpair="' + esc(r.id) + '"><td class="mono">' + esc(o.number) + '</td><td>' + pill(ms[0], ms[1]) + '</td><td>' + esc(r.relation.replace(/_/g, ' ')) + '</td></tr>'; }), { empty: 'No cross-reference stored.' });
+  var pids = {}; recs.forEach(function (r) { if (r.ev && r.ev.project_id) pids[r.ev.project_id] = r.ev.retrieved_at; });
+  h += sec('Research history') + table(['Project', 'Status', 'Evidence retrieved'], Object.keys(pids).map(function (id) { var p = (S.data.projects || []).filter(function (x) { return x.id === id; })[0]; return '<tr><td>' + esc(p ? p.title : id) + '</td><td>' + (p ? jobTag(p.status) : '') + '</td><td>' + esc(when(pids[id])) + '</td></tr>'; }), { empty: 'No research project is linked to this part.' });
+  openDrawer(pn.number, h);
+}
+function compDetail(id) {
+  var c = (S.data.comps || []).filter(function (x) { return x.id === id; })[0]; if (!c) return;
+  var fit = (S.data.capps || []).filter(function (a) { return a.competitor_product_id === c.id; }).map(function (a) { return vehLabel(vById(a.vehicle_id)); });
+  var h = (c.component !== 'link_rod' ? box('warn', '<div><b>' + (c.component ? 'Not counted as a competitor lowering link.' : 'Not classified.') + '</b> Only verified lowering links count toward competition and pricing.</div>') : '');
+  h += kv([['Brand', c.mfr && c.mfr.name], ['Product name', c.name], ['Part number', c.part_number], ['Component type', compTag(c.component), 1], ['Price', c.price != null ? c.price + ' ' + (c.currency || '') : 'none recorded'], ['Price observed', when(c.price_observed_at)], ['Price verified on page', verifiedPrice(c) ? 'yes' : 'no'], ['Fit evidence', applTag(c.applicability), 1], ['Linked to vehicles', fit.join(', ') || 'none'], ['Evidence basis', basisTag(c.basis), 1], ['Seller\'s claimed fitment', c.claimed_fitment], ['Dimensions', c.dimensions && Object.keys(c.dimensions).length ? JSON.stringify(c.dimensions) : ''], ['Adjustability', c.adjustability], ['Product page', link(c.url), 1]]);
+  h += sec('Evidence') + evDetail(c.ev);
+  openDrawer(c.name || 'Competitor product', h);
+}
+function xrefDetail(id) { S.sel.xpair = id; var r = (S.data.xrefs || []).filter(function (x) { return x.id === id; })[0]; if (r) { S.sel.xpart = r.l.id; S.sel.xcand = r.r.id; S.view = 'xref'; closeDrawer(); render(); } }
 
 /* ------------------------------------------------------------------ sections */
 function vOverview() {
   var d = S.data, parts = d.parts || [], jobs = d.jobs || [];
   var c = function (f) { return parts.filter(f).length; };
-  var urlOnly = c(function (p) { return evMode(p.ev) === 'url_only'; });
+  var onPage = c(function (p) { return p.ev && p.ev.extracted && p.ev.extracted.basis === 'full_page'; });
   var mfrEv = c(function (p) { return p.ev && ['manufacturer', 'oem_doc'].indexOf(p.ev.evidence_type) >= 0; });
-  var priced = (d.comps || []).filter(function (x) { return x.price != null; }).length;
+  var fit = c(function (p) { return p.applicability === 'confirmed'; });
+  var priced = (d.comps || []).filter(verifiedPrice).length;
   var h = errNotes();
   var lim = function (pl, t, sub) { return '<div class="row">' + pill(pl, pl === 'y' ? 'Limit' : 'Note') + '<div class="t"><b>' + t + '</b><span>' + sub + '</span></div></div>'; };
-  h += plate('Evidence limits', lim('y', urlOnly + ' of ' + parts.length + ' parts rest on a URL only', 'The AI named a page but no quote matched the page text. They are shown as unverified.') +
+  h += plate('Evidence limits', lim('y', onPage + ' of ' + parts.length + ' parts rest on a fetched page', 'Older records, and pages that refused automated access, stay unverified.') +
     lim('y', mfrEv + ' parts have manufacturer or OEM evidence', 'Retailer and catalog pages are never shown as manufacturer proof.') +
+    lim('y', fit + ' of ' + parts.length + ' parts have fit confirmed for their vehicle', 'A page must name the vehicle next to the part number. Shared Cayenne / Q7 / Q8 pages do not count.') +
     lim('y', (d.specs || []).length + ' dimensions or specifications stored', 'Nothing is estimated. Unknown components get no dimensions at all.') +
-    lim('y', priced + ' of ' + (d.comps || []).length + ' competitor products have a price', 'Scoring needs three verified prices from three different external sites.') +
-    lim('y', 'Vehicle applicability is not recorded yet', 'Whether a source page applies to the exact target vehicle (for example Q7 versus Cayenne or Q8) is unknown, so every part is potentially compatible only.') +
+    lim('y', priced + ' of ' + (d.comps || []).length + ' competitor products have a price verified on its page', 'Scoring needs three verified prices from three different external sites.') +
     lim('x', 'No demo or sample records are used', 'Every number in this tool is counted from the sandbox database.'), '', 'what is and is not proven');
   if (!parts.length && !jobs.length) h += plate('Getting started', emptyBox('No research has been run in the sandbox yet. Start one in the Research Center.', 'Nothing stored yet'));
   return h;
 }
 function kpRow() {
   var d = S.data, parts = d.parts || [], na = function (k) { return S.errs && S.errs[k]; };
-  var items = [['Vehicles', (d.vehicles || []).length, 'vehicles', 'in the sandbox'], ['Parts found', parts.length, 'parts', 'for vehicles'], ['Verified parts', parts.filter(function (p) { return isVerified(p.status); }).length, 'parts', 'admin approved'], ['Cross-refs', (d.xrefs || []).length, 'xrefs', 'pairs'], ['Competitors', (d.comps || []).length, 'comps', 'products'], ['Scored', (d.opps || []).length, 'opps', 'opportunities'], ['Jobs', (d.jobs || []).length, 'jobs', 'research runs']];
+  var items = [['Vehicles', (d.vehicles || []).length, 'vehicles', 'in the sandbox'], ['Parts found', parts.length, 'parts', 'for vehicles'], ['Fit confirmed', parts.filter(function (p) { return p.applicability === 'confirmed'; }).length, 'parts', 'on a source page'], ['Cross-refs', (d.xrefs || []).length, 'xrefs', 'pairs'], ['Competitors', (d.comps || []).length, 'comps', 'products'], ['Scored', (d.opps || []).length, 'opps', 'opportunities'], ['Jobs', (d.jobs || []).length, 'jobs', 'research runs']];
   return items.map(function (x) { return '<div><div class="kl">' + esc(x[0]) + '</div><div class="kv">' + (na(x[2]) ? 'n/a' : x[1]) + '</div><div class="ks">' + esc(x[3]) + '</div></div>'; }).join('');
 }
 
+/* completeness of the research for one vehicle: what is missing or unproven */
+function gaps(v) {
+  var d = S.data, ps = vparts(v.id), g = [];
+  var cov = function (t) { return (d.cover || []).filter(function (c) { return c.vehicle_id === v.id && c.topic === t; })[0]; };
+  var co = cov('oem_links'), cc = cov('competitors');
+  if (!co) g.push(['r', 'Missing', 'OEM part research has not been run for this vehicle.']); else if (co.outcome !== 'completed') g.push(['y', 'Incomplete', 'OEM part research ended as "' + co.outcome + '".']);
+  if (!cc) g.push(['r', 'Missing', 'Competitor research has not been run for this vehicle.']); else if (cc.outcome !== 'completed') g.push(['y', 'Incomplete', 'Competitor research ended as "' + cc.outcome + '".']);
+  var unk = ps.filter(function (p) { return !p.component || p.component === 'unknown'; }).length;
+  if (unk) g.push(['y', 'Incomplete', unk + ' of ' + ps.length + ' parts have an unknown component class (the quoted passage never says link, rod or sensor).']);
+  if (ps.length && !ps.some(function (p) { return p.component === 'link_rod' || p.component === 'sensor_with_link'; })) g.push(['r', 'Missing', 'No part is classified as a lowering link or sensor assembly.']);
+  var nf = ps.filter(function (p) { return p.applicability !== 'confirmed'; }).length;
+  if (ps.length && nf) g.push(['y', 'Incomplete', nf + ' of ' + ps.length + ' parts have no page that confirms fit for this exact vehicle.']);
+  if (ps.length && !ps.some(function (p) { return p.ev && p.ev.extracted && p.ev.extracted.basis === 'full_page'; })) g.push(['y', 'Incomplete', 'No part rests on a page the engine could actually read.']);
+  if (ps.length && !xrefsFor(v.id).length) g.push(['y', 'Incomplete', 'No cross-reference exists for this vehicle\'s parts.']);
+  if (!compsFor(v.id).length) g.push(['y', 'Incomplete', 'No competitor product is confirmed for this vehicle.']);
+  return g;
+}
+function vehiclesFiltered() {
+  var f = S.filt, q = (f.vq || '').toLowerCase().trim(), yr = Number(f.vy) || 0;
+  return (S.data.vehicles || []).filter(function (v) {
+    if (f.vmake && v.make !== f.vmake) return false;
+    if (yr && !((!v.year_from || v.year_from <= yr) && (!v.year_to || v.year_to >= yr) && (v.year_from || v.year_to))) return false;
+    if (q && [vehLabel(v), v.generation, v.engine, v.model].join(' ').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
 function vVehicles() {
-  var d = S.data, q = S.filt.vq.toLowerCase();
-  var list = (d.vehicles || []).filter(function (v) { return !q || vehLabel(v).toLowerCase().indexOf(q) >= 0 || String(v.engine || '').toLowerCase().indexOf(q) >= 0; });
-  var h = errNotes();
-  var left = '<div class="bar"><input type="search" class="in q" id="vq" placeholder="Search make, model, generation, year, engine" value="' + esc(S.filt.vq) + '"></div>' +
-    (!(d.vehicles || []).length ? emptyBox('No vehicles in the sandbox yet.') : list.length ? list.map(function (v) { return '<div class="row click' + (S.sel.veh === v.id ? ' on' : '') + '" data-veh="' + esc(v.id) + '"><div class="t"><b>' + esc(vehLabel(v)) + '</b><span>' + esc([v.generation, v.engine, v.suspension_system].filter(Boolean).join(' - ') || 'no further detail') + '</span></div></div>'; }).join('') : emptyBox('No vehicle matches that search.'));
+  var d = S.data, f = S.filt, list = vehiclesFiltered(), makes = {}; (d.vehicles || []).forEach(function (v) { makes[v.make] = 1; });
+  var h = errNotes() + vehBar();
+  var left = '<div class="bar"><select class="in" id="vmake"><option value="">All makes</option>' + Object.keys(makes).sort().map(function (m) { return '<option' + (f.vmake === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>' +
+    '<input type="search" class="in q" id="vq" placeholder="Model, generation, engine" value="' + esc(f.vq) + '"><input type="number" class="in" id="vy" min="1900" max="2100" placeholder="Year" style="flex:0 1 90px" value="' + esc(f.vy) + '"></div>' +
+    (!(d.vehicles || []).length ? emptyBox('No vehicles in the sandbox yet.') : list.length ? list.map(function (v) { return '<div class="row click' + (S.sel.veh === v.id ? ' on' : '') + '" data-veh="' + esc(v.id) + '"><div class="t"><b>' + esc(vehLabel(v)) + '</b><span>' + esc([v.generation, v.engine, v.suspension_system].filter(Boolean).join(' - ') || 'no further detail') + '</span></div></div>'; }).join('') : emptyBox('No vehicle matches these filters.'));
   var v = vById(S.sel.veh), right = '';
-  if (!v) right = plate('Vehicle', emptyBox('Select a vehicle on the left.'));
+  if (!v) right = plate('Vehicle', emptyBox('Select a vehicle on the left (or in the bar above). Choosing "All vehicles" shows every vehicle\'s data in the other tabs.'));
   else {
-    var parts = (d.parts || []).filter(function (p) { return p.vehicle_id === v.id; });
-    var ok = parts.filter(function (p) { return isVerified(p.status); }), pot = parts.filter(function (p) { return !isVerified(p.status); });
-    var comps = {}; parts.forEach(function (p) { var k = p.component || 'not classified'; comps[k] = (comps[k] || 0) + 1; });
-    var rowf = function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td class="mono">' + esc(p.part && p.part.number) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : '<span class="mu">none</span>') + '</td></tr>'; };
-    var cols = ['Part number', 'Position', 'Classification', 'Status', 'Evidence / confidence'];
-    right += plate(vehLabel(v), '<div class="pd">' + kv([['Make / model', v.make + ' ' + v.model], ['Generation', v.generation], ['Chassis code', v.chassis_code], ['Years', v.year_from ? v.year_from + ' to ' + (v.year_to || 'present') : ''], ['Engine', v.engine], ['Region', v.region], ['Suspension', v.suspension_system]]) + '<div class="lb sec">Components found</div><div>' + (parts.length ? Object.keys(comps).map(function (k) { return compTag(k === 'not classified' ? null : k) + ' x ' + comps[k]; }).join(' &nbsp; ') : '<span class="mu">No parts stored for this vehicle.</span>') + '</div></div>');
-    right += plate('Compatible', table(cols, ok.map(rowf), { empty: 'None. No part has been verified for this vehicle.' }), '', 'administrator verified');
-    right += plate('Potentially compatible', table(cols, pot.map(rowf), { empty: 'None.' }), '', 'not verified, fit not confirmed');
-    var cov = (d.cover || []).filter(function (c) { return c.vehicle_id === v.id; });
-    right += plate('Research coverage', table(['Topic', 'Outcome', 'Researched'], cov.map(function (c) { return '<tr><td>' + esc(c.topic) + '</td><td>' + pill(c.outcome === 'completed' ? 'g' : 'y', c.outcome) + '</td><td>' + esc(when(c.researched_at)) + '</td></tr>'; }), { empty: 'No research coverage recorded.' }));
+    var parts = vparts(v.id), comps = {}; parts.forEach(function (p) { var k = p.component || 'none'; comps[k] = (comps[k] || 0) + 1; });
+    var rowf = function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td class="mono">' + esc(p.part && p.part.number) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + applTag(p.applicability) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : '<span class="mu">none</span>') + '</td></tr>'; };
+    var cols = ['Part number', 'Position', 'Classification', 'Fit', 'Status', 'Evidence / confidence'];
     var pids = (d.items || []).filter(function (i) { return i.target_id === v.id; }).map(function (i) { return i.project_id; });
     var pr = (d.projects || []).filter(function (p) { return pids.indexOf(p.id) >= 0; });
+    var lastJob = pr.map(function (p) { return jobFor(p.id); }).filter(Boolean)[0], pg = lastJob && progFor(lastJob.id);
+    right += plate(vehLabel(v), '<div class="pd">' + kv([['Make / model', v.make + ' ' + v.model], ['Generation', v.generation], ['Chassis code', v.chassis_code], ['Years', v.year_from ? v.year_from + ' to ' + (v.year_to || 'present') : ''], ['Engine', v.engine], ['Region', v.region], ['Suspension', v.suspension_system], ['Latest research job', lastJob ? jobTag(lastJob.status) + (pg ? ' ' + pg.completed_steps + '/' + pg.total_steps + ' steps' : '') : 'none', 1]]) +
+      '<div class="lb sec">Components found (click to browse them in the Parts Database)</div><div>' + (parts.length ? Object.keys(comps).map(function (k) { return '<button type="button" class="bt sm" data-comp-class="' + k + '">' + esc(COMP_LABEL[k]) + ' x ' + comps[k] + '</button> '; }).join('') : '<span class="mu">No parts found yet.</span>') + '</div>' +
+      '<div style="margin-top:12px"><button class="bt p" type="button" data-more="' + esc(v.id) + '">Start additional research for this vehicle</button></div></div>');
+    var gp = gaps(v);
+    right += plate('Missing or incomplete research', gp.length ? gp.map(function (x) { return '<div class="lvl">' + pill(x[0], x[1]) + '<div class="d">' + esc(x[2]) + '</div></div>'; }).join('') : '<div class="pd mu">Nothing is flagged as missing. That does not mean the data is verified: check each part\'s status.</div>', '', gp.length);
+    var oem = parts.filter(function (p) { return p.part && p.part.kind === 'oem'; }), aft = parts.filter(function (p) { return p.part && p.part.kind !== 'oem'; });
+    right += plate('OEM part numbers', table(cols, oem.map(rowf), { empty: 'None found.' }), '', oem.length);
+    right += plate('Aftermarket references', table(cols, aft.map(rowf), { empty: 'None found.' }), '', aft.length);
+    var cov = (d.cover || []).filter(function (c) { return c.vehicle_id === v.id; });
+    right += plate('Research coverage', table(['Topic', 'Outcome', 'Researched'], cov.map(function (c) { return '<tr><td>' + esc(c.topic) + '</td><td>' + pill(c.outcome === 'completed' ? 'g' : 'y', c.outcome) + '</td><td>' + esc(when(c.researched_at)) + '</td></tr>'; }), { empty: 'No research coverage recorded.' }));
     right += plate('Research history', table(['Started', 'Title', 'Depth', 'Status', ''], pr.map(function (p) { return '<tr><td>' + esc(when(p.created_at)) + '</td><td>' + esc(p.title) + '</td><td>' + esc(p.depth) + '</td><td>' + jobTag(p.status) + '</td><td class="act"><button class="bt sm" data-job="' + esc(p.id) + '">Open job</button></td></tr>'; }), { empty: 'No research projects are linked to this vehicle.' }));
   }
-  return h + '<div class="cd third">' + '<div class="ch">Vehicles</div>' + left + '</div><div class="col2">' + right + '</div>';
+  return h + '<div class="cd third"><div class="ch">Vehicles <span class="ct">' + list.length + '</span></div>' + left + '</div><div class="col2">' + right + '</div>';
 }
 
 function vParts() {
-  var d = S.data, f = S.filt, q = f.pq.toLowerCase(), parts = d.parts || [];
-  var rows = parts.filter(function (p) {
-    if (f.pf === 'verified' && !isVerified(p.status)) return false;
-    if (f.pf === 'unverified' && p.status !== 'unverified' && p.status !== 'strong_evidence') return false;
-    if (f.pf === 'rejected' && p.status !== 'rejected') return false;
-    if (f.pc !== 'all' && (p.component || 'none') !== f.pc) return false;
-    if (q) { var hay = [p.part && p.part.number, p.part && p.part.description, p.ev && p.ev.src && p.ev.src.domain, vehLabel(vById(p.vehicle_id))].join(' ').toLowerCase(); if (hay.indexOf(q) < 0) return false; }
+  var d = S.data, f = S.filt, q = f.pq.toLowerCase(), vid = S.sel.veh || '';
+  var recsBy = {}; (d.parts || []).forEach(function (p) { if (p.part) (recsBy[p.part.id] = recsBy[p.part.id] || []).push(p); });
+  var rows = (d.pnums || []).map(function (pn) {
+    var all = recsBy[pn.id] || [], recs = vid ? all.filter(function (r) { return r.vehicle_id === vid; }) : all; return { pn: pn, recs: recs, all: all };
+  }).filter(function (r) {
+    if (vid && !r.recs.length) return false;
+    if (f.pk !== 'all' && r.pn.kind !== f.pk) return false;
+    var best = r.recs.some(function (x) { return isVerified(x.status); }) ? 'verified' : r.recs.some(function (x) { return x.status === 'rejected'; }) && !r.recs.some(function (x) { return x.status !== 'rejected'; }) ? 'rejected' : 'unverified';
+    if (f.pf !== 'all' && best !== f.pf) return false;
+    if (f.pc !== 'all' && !r.recs.some(function (x) { return (x.component || 'none') === f.pc; }) && !(f.pc === 'none' && !r.recs.length)) return false;
+    if (q) { var hay = [r.pn.number, r.pn.description, r.pn.mfr && r.pn.mfr.name, r.recs.map(function (x) { return x.ev && x.ev.src && x.ev.src.domain; }).join(' ')].join(' ').toLowerCase(); if (hay.indexOf(q) < 0) return false; }
     return true;
   });
-  var bar = '<div class="bar"><input type="search" class="in q" id="pq" placeholder="Search part number, description, source, vehicle" value="' + esc(f.pq) + '">' + [['all', 'All'], ['verified', 'Verified'], ['unverified', 'Unverified'], ['rejected', 'Rejected']].map(function (x) { return '<button class="bt sm' + (f.pf === x[0] ? ' tl' : '') + '" data-pf="' + x[0] + '">' + x[1] + '</button>'; }).join('') +
-    '<select class="in" id="pc"><option value="all">All classifications</option>' + [['link_rod', 'Lowering link'], ['sensor_with_link', 'Sensor with link'], ['sensor_only', 'Sensor only'], ['unknown', 'Unknown'], ['none', 'Not classified']].map(function (x) { return '<option value="' + x[0] + '"' + (f.pc === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>';
-  var h = errNotes() + plate('Parts', bar + table(['Part number', 'Vehicle', 'Position', 'Classification', 'Status', 'Evidence', 'Source'], rows.map(function (p) {
-    return '<tr class="click" data-part="' + esc(p.id) + '"><td class="mono">' + esc(p.part && p.part.number) + '</td><td>' + esc(vehLabel(vById(p.vehicle_id))) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence + (evMode(p.ev) === 'url_only' ? ' ' + pill('y', 'URL only') : '') : '<span class="mu">none</span>') + '</td><td>' + (p.ev && p.ev.src ? esc(p.ev.src.domain) : '') + '</td></tr>';
-  }), { empty: parts.length ? 'No part matches these filters.' : 'No parts stored yet.' }), '', rows.length + ' of ' + parts.length + ' shown');
+  var sel = function (id, cur, opts) { return '<select class="in" id="' + id + '">' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (cur === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'; };
+  var bar = '<div class="bar"><input type="search" class="in q" id="pq" placeholder="Search part number, name, manufacturer, source" value="' + esc(f.pq) + '">' +
+    sel('pf', f.pf, [['all', 'Any status'], ['verified', 'Verified'], ['unverified', 'Unverified'], ['rejected', 'Rejected']]) +
+    sel('pk', f.pk, [['all', 'OEM and aftermarket'], ['oem', 'OEM'], ['aftermarket', 'Aftermarket'], ['tgk', 'TGK']]) +
+    sel('pc', f.pc, [['all', 'All classifications'], ['link_rod', 'Lowering link'], ['sensor_with_link', 'Sensor with link'], ['sensor_only', 'Sensor only'], ['unknown', 'Unknown'], ['none', 'Not classified']]) + '</div>';
+  var h = errNotes() + vehBar() + plate('Part catalog - ' + sameVeh(vById(vid)), bar + table(['Part number', 'Designation', 'Manufacturer', 'Classification', 'Fit for vehicle', 'Status', 'Confidence', 'Vehicles', 'Source'], rows.map(function (r) {
+    var cl = {}, ft = null, ev = 0, doms = {}, st = 'unverified';
+    r.recs.forEach(function (x) { cl[x.component || 'none'] = 1; if (x.applicability === 'confirmed') ft = 'confirmed'; else if (x.applicability === 'family_only' && ft !== 'confirmed') ft = 'family_only'; if (x.ev) { ev = Math.max(ev, x.ev.confidence); if (x.ev.src) doms[x.ev.src.domain] = 1; } if (isVerified(x.status)) st = x.status; });
+    var ks = Object.keys(cl);
+    return '<tr class="click" data-cat="' + esc(r.pn.id) + '"><td class="mono">' + esc(r.pn.number) + '</td><td>' + esc(kindLabel(r.pn.kind)) + '</td><td>' + esc(r.pn.mfr && r.pn.mfr.name) + '</td><td>' + (ks.length ? ks.map(function (k) { return compTag(k === 'none' ? null : k); }).join(' ') : compTag(null)) + '</td><td>' + (r.recs.length ? applTag(ft) : '') + '</td><td>' + (r.recs.length ? statusTag(st) : pill('x', 'no vehicle link')) + '</td><td class="num">' + (ev || '') + '</td><td class="num">' + r.all.length + '</td><td>' + esc(Object.keys(doms).join(', ')) + '</td></tr>';
+  }), { empty: (d.pnums || []).length ? 'No part matches these filters.' : 'No parts stored yet.' }), '', rows.length + ' of ' + (d.pnums || []).length + ' shown');
   if (f.pf === 'rejected' || f.pf === 'all') {
     var rj = rejections();
-    h += plate('Rejected before storage', '<div class="pd mu" style="padding-bottom:0">These findings never became part records. The engine rejected them and kept only the reason.</div>' + table(['Reason', 'Step', 'Recorded'], rj.map(function (r) { return '<tr><td>' + esc(r.reason) + '</td><td>' + esc(r.step.kind) + '</td><td>' + esc(when(r.step.finished_at)) + '</td></tr>'; }), { empty: 'No rejections recorded.' }));
+    h += plate('Rejected before storage', '<div class="pd mu" style="padding-bottom:0">These findings never became part records. The engine rejected them and kept only the reason, the source and the quote it was shown.</div>' + table(['Reason', 'Source', 'Part / product', 'Step', 'Recorded'], rj.map(function (r) { return '<tr><td>' + esc(r.reason) + '</td><td>' + (r.url ? link(r.url, (r.url.match(/^https?:\/\/(?:www\.)?([^\/?#]+)/) || [])[1]) : '') + '</td><td>' + esc(r.pn || r.name || '') + '</td><td>' + esc(r.step.kind) + '</td><td>' + esc(when(r.step.finished_at)) + '</td></tr>'; }), { empty: 'No rejections recorded.' }));
   }
   return h;
+}
+function rejections() {
+  var out = [];
+  (S.data.steps || []).forEach(function (s) {
+    var o = s.output || {}, det = Array.isArray(o.rejected_detail) ? o.rejected_detail : null;
+    if (det) det.forEach(function (x) { out.push({ step: s, reason: x.reason, url: x.source_url, pn: x.part_number, name: x.name }); });
+    else if (Array.isArray(o.rejected)) o.rejected.forEach(function (x) { out.push({ step: s, reason: typeof x === 'string' ? x : JSON.stringify(x) }); });
+  });
+  return out;
 }
 
 function jobTag(s) { var c = { completed: 'g', running: 't', queued: 'x', failed: 'r', partial: 'y', cancelled: 'x', skipped: 'x' }[s] || 'x'; return pill(c, s); }
 function pill(c, t) { return '<span class="pl ' + c + '">' + esc(t) + '</span>'; }
 function vResearch() {
-  var d = S.data, h = errNotes();
-  h += plate('Start a vehicle research job', '<div class="pd"><div class="fr">' +
-    '<div class="fld"><label class="lb">Make</label><input class="in" id="rj-make" value="Audi"></div><div class="fld"><label class="lb">Model</label><input class="in" id="rj-model" placeholder="A8"></div><div class="fld"><label class="lb">Chassis code</label><input class="in" id="rj-chassis" placeholder="D4"></div>' +
-    '<div class="fld"><label class="lb">Year from</label><input class="in" id="rj-yf" type="number" min="1900" max="2100"></div><div class="fld"><label class="lb">Year to</label><input class="in" id="rj-yt" type="number" min="1900" max="2100"></div>' +
+  var d = S.data, h = errNotes() + vehBar(), pf = S.prefill || {};
+  h += plate('Start a vehicle research job', '<div class="pd">' + (pf.make ? '<div class="note" style="margin-bottom:10px">Filled in from the selected vehicle. Research that finds the same vehicle adds to its existing record.</div>' : '') + '<div class="fr">' +
+    '<div class="fld"><label class="lb">Make</label><input class="in" id="rj-make" value="' + esc(pf.make || 'Audi') + '"></div><div class="fld"><label class="lb">Model</label><input class="in" id="rj-model" placeholder="A8" value="' + esc(pf.model || '') + '"></div><div class="fld"><label class="lb">Chassis code</label><input class="in" id="rj-chassis" placeholder="D4" value="' + esc(pf.chassis_code || '') + '"></div>' +
+    '<div class="fld"><label class="lb">Year from</label><input class="in" id="rj-yf" type="number" min="1900" max="2100" value="' + esc(pf.year_from || '') + '"></div><div class="fld"><label class="lb">Year to</label><input class="in" id="rj-yt" type="number" min="1900" max="2100" value="' + esc(pf.year_to || '') + '"></div>' +
     '<div class="fld"><label class="lb">Suspension</label><select class="in" id="rj-susp"><option value="air">Air</option></select></div><div class="fld"><label class="lb">Depth</label><select class="in" id="rj-depth"><option value="quick">Quick</option><option value="full" selected>Full</option><option value="deep">Deep</option></select></div></div>' +
+    '<div class="lb sec">Your own inputs for scoring (optional; never estimated for you)</div><div class="fr"><div class="fld"><label class="lb">Reference price (USD)</label><input class="in" id="rj-ref" type="number" min="0" step="0.01"></div><div class="fld"><label class="lb">Design complexity (0 to 100)</label><input class="in" id="rj-cx" type="number" min="0" max="100"></div></div>' +
     '<button class="bt p" id="rj-go" type="button">Start research</button> <span class="mu" id="rj-msg"></span>' +
     '<div class="hint">Category: air suspension lowering links. A job uses the sandbox research function and web search, so it costs sandbox API usage. Results appear below as the steps finish.</div></div>');
-  var pr = d.projects || [];
-  h += plate('Jobs', table(['Started', 'Vehicle / title', 'Depth', 'Status', 'Progress', ''], pr.map(function (p) {
-    var j = jobFor(p.id), pg = j && progFor(j.id), pc = pg ? num(pg.percent) : 0;
-    return '<tr class="click" data-job="' + esc(p.id) + '"><td>' + esc(when(p.created_at)) + '</td><td>' + esc(p.title) + '</td><td>' + esc(p.depth) + '</td><td>' + jobTag(j ? j.status : p.status) + '</td><td><div class="prog"><i style="width:' + pc + '%"></i></div><div class="mu sm">' + (pg ? pg.completed_steps + '/' + pg.total_steps + ' steps' + (pg.current_step ? ', now: ' + esc(pg.current_step) : '') : '') + '</div></td><td class="act">' + (j && (j.status === 'queued' || j.status === 'running') ? '<button class="bt sm dg" data-cancel="' + esc(j.id) + '">Cancel</button>' : '') + '</td></tr>';
+  var vid = S.sel.veh || '', pr = d.projects || [];
+  if (vid && !S.filt.alljobs) { var ids = (d.items || []).filter(function (i) { return i.target_id === vid; }).map(function (i) { return i.project_id; }); pr = pr.filter(function (p) { return ids.indexOf(p.id) >= 0; }); }
+  h += plate('Jobs' + (vid && !S.filt.alljobs ? ' for ' + vehLabel(vById(vid)) : ''), (vid ? '<div class="bar"><button class="bt sm" type="button" id="jobsall">' + (S.filt.alljobs ? 'Only this vehicle' : 'Show jobs for all vehicles') + '</button></div>' : '') + table(['Started', 'Vehicle / title', 'Depth', 'Status', 'Progress', ''], pr.map(function (p) {
+    var j = jobFor(p.id), g = j && progFor(j.id), pc = g ? num(g.percent) : 0;
+    return '<tr class="click" data-job="' + esc(p.id) + '"><td>' + esc(when(p.created_at)) + '</td><td>' + esc(p.title) + '</td><td>' + esc(p.depth) + '</td><td>' + jobTag(j ? j.status : p.status) + '</td><td><div class="prog"><i style="width:' + pc + '%"></i></div><div class="mu sm">' + (g ? g.completed_steps + '/' + g.total_steps + ' steps' + (g.current_step ? ', now: ' + esc(g.current_step) : '') : '') + '</div></td><td class="act">' + (j && (j.status === 'queued' || j.status === 'running') ? '<button class="bt sm dg" data-cancel="' + esc(j.id) + '">Cancel</button>' : '') + '</td></tr>';
   }), { empty: 'No research jobs yet.' }), '', pr.length);
-  var pj = (pr.filter(function (p) { return p.id === S.sel.job; })[0]);
+  var pj = (d.projects || []).filter(function (p) { return p.id === S.sel.job; })[0];
   if (pj) h += jobDetail(pj);
   return h;
 }
@@ -485,65 +602,119 @@ function jobDetail(p) {
   h += plate('Log', table(['Time', 'Level', 'Message'], lg.map(function (l) { return '<tr><td class="nw">' + esc(when(l.created_at)) + '</td><td>' + esc(l.level) + '</td><td>' + esc(l.message) + '</td></tr>'; }), { empty: 'No log lines.' }));
   var acc = (S.data.items || []).filter(function (i) { return i.project_id === p.id; });
   var vp = (S.data.parts || []).filter(function (x) { return acc.some(function (i) { return i.target_id === x.vehicle_id; }); });
-  return h + '<div class="cd"><div class="pd mu">Accepted findings for the linked vehicle are in the Parts Database (' + vp.length + ' parts). Rejections are listed in the step results above.</div></div>';
+  return h + '<div class="cd"><div class="pd mu">Accepted findings for the linked vehicle are in the Parts Database (' + vp.length + ' parts). Rejections, with their source and reason, are listed in the step results above.</div></div>';
 }
 
+/* ---- Cross-Reference Center */
+var SPEC_ORDER = ['length_mm', 'end_fitting', 'thread', 'rod_diameter_mm', 'hole_dia_mm', 'ball_stud_dia_mm', 'sensor_type'];
+function specMap(pnid) { var m = {}; (S.data.specs || []).filter(function (s) { return s.part_number_id === pnid; }).forEach(function (s) { m[s.spec_key] = (s.value_text != null && s.value_text !== '' ? s.value_text : s.value_num) + (s.unit ? ' ' + s.unit : ''); }); return m; }
+function pnInfo(id) { return (S.data.pnums || []).filter(function (x) { return x.id === id; })[0]; }
+function classesOf(pnid) { var c = {}; (S.data.parts || []).forEach(function (p) { if (p.part && p.part.id === pnid) c[p.component || 'none'] = 1; }); return Object.keys(c); }
+function restricted(pnid) { var c = classesOf(pnid); return !c.length || c.every(function (k) { return k === 'unknown' || k === 'none'; }); }
 function vXref() {
-  var d = S.data, x = d.xrefs || [], evBy = {};
-  (d.xev || []).forEach(function (e) { evBy[e.crossref_id] = (evBy[e.crossref_id] || 0) + 1; });
-  var parts = {}; (d.parts || []).forEach(function (p) { if (p.part) parts[p.part.id] = p.part; });
-  var opts = Object.keys(parts).map(function (k) { return '<option value="' + esc(k) + '">' + esc(parts[k].number) + '</option>'; }).join('');
-  var h = errNotes() + plate('Compare two part numbers', '<div class="bar"><select class="in" id="xa"><option value="">Part A</option>' + opts + '</select><select class="in" id="xb"><option value="">Part B</option>' + opts + '</select></div><div class="pd" id="xcmp"></div>');
-  h += plate('Cross-reference pairs', '<div class="pd mu" style="padding-bottom:0">A pair counts as confirmed only when its relation is direct interchange and an administrator verified it with evidence. Anything else is shown as not established.</div>' + table(['Part A', 'Part B', 'Relation', 'Status', 'Confidence', 'Evidence rows', 'Reading'], x.map(function (r) {
-    var conf = r.relation === 'direct_interchange' && isVerified(r.status);
-    return '<tr><td class="mono">' + esc(r.l && r.l.number) + '</td><td class="mono">' + esc(r.r && r.r.number) + '</td><td>' + pill(conf ? 'g' : r.relation === 'not_compatible' ? 'r' : 'y', r.relation.replace(/_/g, ' ')) + '</td><td>' + statusTag(r.status) + '</td><td class="num">' + r.confidence + '</td><td class="num">' + (evBy[r.id] || 0) + '</td><td>' + (conf ? 'Confirmed interchangeable' : 'Not established' + (r.relation === 'insufficient_evidence' ? ': evidence is insufficient' : '')) + '</td></tr>';
-  }), { empty: 'No cross-reference pairs yet. They are only generated between parts classified as lowering links or sensor assemblies.' }), '', x.length);
-  return h;
+  var d = S.data, vid = S.sel.veh || '', oems = {};
+  vparts(vid).forEach(function (p) { if (p.part && p.part.kind === 'oem') oems[p.part.id] = p.part; });
+  var list = Object.keys(oems).map(function (k) { return oems[k]; });
+  var h = errNotes() + vehBar();
+  var left = list.length ? list.map(function (pn) { var n = (d.xrefs || []).filter(function (r) { return r.l && r.r && (r.l.id === pn.id || r.r.id === pn.id); }).length, rs = restricted(pn.id);
+    return '<div class="row click' + (S.sel.xpart === pn.id ? ' on' : '') + '" data-xpart="' + esc(pn.id) + '"><div class="t"><b class="mono">' + esc(pn.number) + '</b><span>' + classesOf(pn.id).map(function (k) { return COMP_LABEL[k]; }).join(', ') + (rs ? ' - restricted, no cross-reference' : ' - ' + n + ' stored pair(s)') + '</span></div></div>'; }).join('') : emptyBox('No OEM part is stored for ' + sameVeh(vById(vid)) + '.');
+  var right = '', pn = oems[S.sel.xpart] || pnInfo(S.sel.xpart);
+  if (!pn) right = plate('Equivalents', emptyBox('Select an OEM part on the left to see potential aftermarket equivalents.'));
+  else {
+    var rs = restricted(pn.id);
+    var cand = (d.xrefs || []).filter(function (r) { return r.l && r.r && (r.l.id === pn.id || r.r.id === pn.id); });
+    var all = (d.pnums || []).filter(function (x) { return x.id !== pn.id && cand.every(function (r) { return r.l.id !== x.id && r.r.id !== x.id; }); });
+    right += plate('Potential equivalents of ' + pn.number, (rs ? '<div class="pd">' + box('warn', '<div><b>Restricted.</b> The component class of this part is unknown, so no cross-reference, dimension comparison or interchange claim is made.</div>') + '</div>' : '') +
+      table(['Other part', 'Designation', 'Match state', 'Confidence', 'Evidence rows'], cand.map(function (r) { var o = r.l.id === pn.id ? r.r : r.l, ms = matchState(r);
+        return '<tr class="click' + (S.sel.xcand === o.id ? ' on' : '') + '" data-xcand="' + esc(o.id) + '"><td class="mono">' + esc(o.number) + '</td><td>' + esc(kindLabel(o.kind)) + '</td><td>' + pill(ms[0], ms[1]) + '</td><td class="num">' + r.confidence + '</td><td class="num">' + evCount(r.id) + '</td></tr>'; }), { empty: rs ? 'None.' : 'No equivalent is stored for this part. Nothing is claimed.' }) +
+      '<div class="bar"><span class="lb">Compare with another part</span><select class="in" id="xother"><option value="">Choose a part</option>' + all.map(function (x) { return '<option value="' + esc(x.id) + '"' + (S.sel.xcand === x.id ? ' selected' : '') + '>' + esc(x.number) + ' (' + esc(kindLabel(x.kind)) + ')</option>'; }).join('') + '</select></div>', '', cand.length);
+    if (S.sel.xcand) right += xrefPanel(pn.id, S.sel.xcand);
+  }
+  return h + '<div class="cd third"><div class="ch">OEM parts <span class="ct">' + list.length + '</span></div>' + left + '</div><div class="col2">' + right + '</div>';
 }
-function cmpParts() {
-  var a = $('xa').value, b = $('xb').value, el = $('xcmp'); if (!a || !b) { el.innerHTML = '<span class="mu">Pick two parts.</span>'; return; }
-  var get = function (id) { return (S.data.parts || []).filter(function (p) { return p.part && p.part.id === id; }); };
-  var one = function (id) { var vp = get(id), pn = vp[0] && vp[0].part, sp = (S.data.specs || []).filter(function (s) { return s.part_number_id === id; }); var cl = []; vp.forEach(function (p) { var t = compTag(p.component); if (cl.indexOf(t) < 0) cl.push(t); }); return '<div class="cd half"><div class="ch mono">' + esc(pn && pn.number) + '</div><div class="pd">' + kv([['Kind', pn && pn.kind], ['Description', pn && pn.description], ['Classification', cl.join(' '), 1], ['Specs', sp.length ? sp.map(function (s) { return s.spec_key + ' ' + (s.value_text || s.value_num); }).join('; ') : 'none stored']]) + '</div></div>'; };
-  var rel = (S.data.xrefs || []).filter(function (r) { return r.l && r.r && ((r.l.id === a && r.r.id === b) || (r.l.id === b && r.r.id === a)); })[0];
-  var verdict = rel ? 'Stored relation: ' + esc(rel.relation.replace(/_/g, ' ')) + ', status ' + esc(rel.status) + '. ' + (isVerified(rel.status) ? '' : 'Not verified, so this is not a confirmed match.') : 'No stored cross-reference between these two parts. No match is claimed.';
-  el.innerHTML = '<div class="cmp">' + one(a) + one(b) + '</div>' + box(rel && rel.relation === 'direct_interchange' && isVerified(rel.status) ? 'ok' : 'warn', '<div>' + verdict + '</div>');
+function xrefPanel(a, b) {
+  var A = pnInfo(a), B = pnInfo(b); if (!A || !B) return '';
+  var r = (S.data.xrefs || []).filter(function (x) { return x.l && x.r && ((x.l.id === a && x.r.id === b) || (x.l.id === b && x.r.id === a)); })[0];
+  var ms = matchState(r), sa = specMap(a), sb = specMap(b), cb = classesOf(b), blocked = restricted(a) || (cb.length > 0 && cb.every(function (k) { return k === 'unknown' || k === 'none'; }));   /* a TGK / aftermarket candidate has no vehicle record of its own: only the OEM side must be classified */
+  var keys = SPEC_ORDER.filter(function (k) { return sa[k] != null || sb[k] != null; }).concat(Object.keys(sa).concat(Object.keys(sb)).filter(function (k, i, ar) { return SPEC_ORDER.indexOf(k) < 0 && ar.indexOf(k) === i; }));
+  var rows = [['Part number', A.number, B.number], ['Designation', kindLabel(A.kind), kindLabel(B.kind)], ['Manufacturer', A.mfr && A.mfr.name, B.mfr && B.mfr.name], ['Classification', classesOf(a).map(function (k) { return COMP_LABEL[k]; }).join(', '), classesOf(b).map(function (k) { return COMP_LABEL[k]; }).join(', ')]];
+  var spec = keys.map(function (k) { var x = blocked ? null : sa[k], y = blocked ? null : sb[k]; var s = x == null || y == null ? pill('x', 'not comparable') : String(x).toLowerCase() === String(y).toLowerCase() ? pill('g', 'same') : pill('r', 'differs');
+    var lab = { end_fitting: 'End fitting', thread: 'Mounting thread', hole_dia_mm: 'Mounting hole (mm)', ball_stud_dia_mm: 'Ball stud (mm)', length_mm: 'Length (mm)', rod_diameter_mm: 'Rod diameter (mm)', sensor_type: 'Sensor type' }[k] || k;
+    return '<tr><td>' + esc(lab) + '</td><td>' + esc(x == null ? 'not stored' : x) + '</td><td>' + esc(y == null ? 'not stored' : y) + '</td><td>' + s + '</td></tr>'; });
+  var base = rows.map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1] || '-') + '</td><td>' + esc(x[2] || '-') + '</td><td></td></tr>'; });
+  var evs = r ? (S.data.xevd || []).filter(function (e) { return e.crossref_id === r.id; }) : [];
+  var verdict = blocked ? 'One of these parts has an unknown component class, so no comparison or match is claimed.' : !r ? 'No cross-reference is stored for this pair, so there is insufficient evidence. No match is claimed.' :
+    ms[1] === 'Confirmed' ? 'Confirmed: an administrator verified direct interchange and supporting evidence is attached.' : ms[1] === 'Rejected' ? 'Rejected: the stored relation says these parts are not compatible.' : ms[1] === 'Potential match' ? 'Potential match only. It is not verified, so these parts must not be treated as interchangeable.' : 'Insufficient evidence. No match is claimed.' + (r.notes ? ' ' + r.notes : '');
+  var h = '<div class="pd">' + box(ms[0] === 'g' ? 'ok' : ms[0] === 'r' ? 'bad' : 'warn', '<div>' + pill(blocked ? 'x' : ms[0], blocked ? 'Insufficient evidence' : ms[1]) + ' ' + esc(verdict) + '</div>') +
+    table(['', A.number, B.number, 'Result'], base.concat(spec), {}) + '</div>';
+  h += '<div class="pd">' + sec('Source evidence for this pair') + (blocked ? '<p class="mu">Not applicable.</p>' : evs.length ? evs.map(function (e) { return '<div style="margin-bottom:10px"><b>' + esc(e.stance) + '</b>: ' + evDetail(e.ev) + '</div>'; }).join('') : '<p class="mu">No evidence rows are attached to this pair.</p>') + '</div>';
+  return plate('Comparison: ' + A.number + ' and ' + B.number, h);
 }
+function cmpParts() { /* kept for the test hook: the comparison now renders in the cross-reference panel */ }
 
+/* ---- Competitors */
 function vComp() {
-  var d = S.data, q = S.filt.cq.toLowerCase(), apps = d.capps || [];
-  var rows = (d.comps || []).filter(function (c) { return !q || [c.name, c.part_number, c.mfr && c.mfr.name, c.src && c.src.domain].join(' ').toLowerCase().indexOf(q) >= 0; });
-  var h = errNotes() + '<div class="cd"><div class="pd"><div class="note"><b>What this table can and cannot say.</b> The competitor table has no classification column. The engine only stores products it judged to be lowering links and excludes sensors, sensor assemblies, headlight parts, and TGK Motorsport and Nemesis Autosport products. Price verification and per-vehicle fitment are not recorded in these rows, so they are shown as not established.</div></div></div>';
-  var bar = '<div class="bar"><input type="search" class="in q" id="cq" placeholder="Search product, part number, brand, site" value="' + esc(S.filt.cq) + '"></div>';
-  var ds = {}; (d.comps || []).forEach(function (c) { if (c.price != null && c.src) ds[c.src.domain] = 1; });
-  h += plate('Competitor products', bar + table(['Brand', 'Product', 'Part number', 'Price', 'Fits target vehicle', 'Source', 'Evidence'], rows.map(function (c) {
+  var d = S.data, f = S.filt, q = f.cq.toLowerCase(), vid = S.sel.veh || '', apps = d.capps || [];
+  var linked = {}; apps.forEach(function (a) { if (!vid || a.vehicle_id === vid) linked[a.competitor_product_id] = 1; });
+  var rows = (d.comps || []).filter(function (c) {
+    if (vid && !linked[c.id]) return false;
+    var k = c.component || 'none';
+    if (f.ck !== 'all' && k !== f.ck) return false;
+    if (f.cv === 'verified' && !verifiedPrice(c)) return false;
+    if (f.cv === 'unverified' && verifiedPrice(c)) return false;
+    return !q || [c.name, c.part_number, c.mfr && c.mfr.name, domOf(c)].join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  var sel = function (id, cur, opts) { return '<select class="in" id="' + id + '">' + opts.map(function (x) { return '<option value="' + x[0] + '"' + (cur === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'; };
+  var h = errNotes() + vehBar() + '<div class="cd"><div class="pd"><div class="note"><b>How competitors are counted.</b> Only a product whose quoted passage names a lowering link or rod counts as a competitor link. Sensor assemblies and products of unproven type are kept visible but restricted: no price, no fitment, never counted. TGK Motorsport and Nemesis Autosport products are excluded entirely. A fit is recorded only when the page names the selected vehicle next to the product.' + (vid ? '' : ' Pick a vehicle to see only the products linked to it.') + '</div></div></div>';
+  var bar = '<div class="bar"><input type="search" class="in q" id="cq" placeholder="Search product, part number, brand, site" value="' + esc(f.cq) + '">' +
+    sel('ck', f.ck, [['all', 'All component types'], ['link_rod', 'Lowering links'], ['sensor_with_link', 'Sensor assemblies'], ['unknown', 'Unknown type'], ['none', 'Not classified (older records)']]) +
+    sel('cv', f.cv, [['all', 'Any price status'], ['verified', 'Price verified on page'], ['unverified', 'Not verified']]) + '</div>';
+  var ds = {}; compsFor(vid).forEach(function (c) { if (verifiedPrice(c) && c.component === 'link_rod') ds[domOf(c)] = 1; });
+  h += plate('Competitor products - ' + sameVeh(vById(vid)), bar + table(['Brand', 'Product', 'Part number', 'Type', 'Price', 'Fit for vehicle', 'Evidence', 'Source'], rows.map(function (c) {
     var fit = apps.filter(function (a) { return a.competitor_product_id === c.id; }).map(function (a) { return vehLabel(vById(a.vehicle_id)); });
-    return '<tr class="click" data-comp="' + esc(c.id) + '"><td>' + esc(c.mfr && c.mfr.name) + '</td><td>' + esc(c.name) + '</td><td class="mono">' + esc(c.part_number) + '</td><td>' + (c.price != null ? esc(c.price + ' ' + (c.currency || '')) + '<div class="mu sm">' + esc(when(c.price_observed_at)) + '</div>' : pill('x', 'no price')) + '</td><td>' + (fit.length ? esc(fit.join(', ')) : pill('y', 'not established')) + '</td><td>' + (c.src ? link(c.url || c.src.url, c.src.domain) : link(c.url, 'link')) + '</td><td>' + pill('y', 'unverified') + '</td></tr>';
-  }), { empty: (d.comps || []).length ? 'No product matches that search.' : 'No competitor products stored yet.' }), '', rows.length);
-  h += '<div class="cd"><div class="pd mu">Priced products: ' + (d.comps || []).filter(function (c) { return c.price != null; }).length + '. Distinct priced sites: ' + Object.keys(ds).length + '. Scoring needs three verified prices from three different external sites.</div></div>';
+    return '<tr class="click" data-comp="' + esc(c.id) + '"><td>' + esc(c.mfr && c.mfr.name) + '</td><td>' + esc(c.name) + '</td><td class="mono">' + esc(c.part_number) + '</td><td>' + compTag(c.component) + '</td><td>' + (c.price != null ? esc(c.price + ' ' + (c.currency || '')) + '<div class="mu sm">' + esc(when(c.price_observed_at)) + '</div>' + (verifiedPrice(c) ? pill('g', 'verified') : pill('y', 'unverified')) : pill('x', 'no price')) + '</td><td>' + (fit.length ? esc(fit.join(', ')) : applTag(c.applicability)) + '</td><td>' + basisTag(c.basis) + '</td><td>' + link(c.url || (c.src && c.src.url), domOf(c) || 'link') + '</td></tr>';
+  }), { empty: (d.comps || []).length ? 'No product matches these filters.' : 'No competitor products stored yet.' }), '', rows.length);
+  h += '<div class="cd"><div class="pd mu">For ' + esc(sameVeh(vById(vid))) + ': ' + compsFor(vid).length + ' confirmed competitor link(s), verified prices from ' + Object.keys(ds).length + ' distinct site(s). Scoring needs three verified prices from three different external sites.</div></div>';
   return h;
 }
-function compDetail(id) {
-  var c = (S.data.comps || []).filter(function (x) { return x.id === id; })[0]; if (!c) return;
-  openDrawer(c.name || 'Competitor product', kv([['Brand', c.mfr && c.mfr.name], ['Product name', c.name], ['Part number', c.part_number], ['Price', c.price != null ? c.price + ' ' + (c.currency || '') : 'none recorded'], ['Price observed', when(c.price_observed_at)], ['Claimed fitment (as the seller states it)', c.claimed_fitment], ['Dimensions', c.dimensions], ['Materials', c.materials], ['Construction', c.construction], ['Adjustability', c.adjustability], ['Included hardware', c.included_hardware], ['Availability', c.availability], ['Product page', link(c.url), 1], ['Source', c.src ? link(c.src.url, (c.src.title || c.src.domain)) : '', 1], ['Source type', c.src && c.src.source_type]]) + '<div style="margin-top:12px">' + box('warn', '<div><b>Verification</b><br>No evidence quote or price verification is attached to this product row. It is shown as unverified. Retailer pages are never treated as manufacturer proof.</div>') + '</div>');
-}
 
+/* ---- Product Opportunity pipeline (the gate is applied by the engine; this view only reports it) */
+function opportunityFacts(v) {
+  var ps = vparts(v.id).filter(function (p) { return (p.component === 'link_rod' || p.component === 'sensor_with_link') && p.applicability === 'confirmed'; });
+  var cs = compsFor(v.id).filter(function (c) { return c.component === 'link_rod'; });
+  var priced = cs.filter(verifiedPrice), sites = {}; priced.forEach(function (c) { sites[domOf(c)] = c; });
+  var conf = ps.length && ps.every(function (p) { return p.ev; }) ? Math.min.apply(null, ps.map(function (p) { return p.ev.confidence; })) : null;
+  var pids = (S.data.items || []).filter(function (i) { return i.target_id === v.id; }).map(function (i) { return i.project_id; });
+  var prj = (S.data.projects || []).filter(function (p) { return pids.indexOf(p.id) >= 0; })[0], user = (prj && prj.input && prj.input.user) || {};
+  var cov = (S.data.cover || []).filter(function (c) { return c.vehicle_id === v.id && c.topic === 'competitors'; })[0];
+  var miss = [];
+  if (!ps.length) miss.push('A part classified as a link or sensor assembly with fit confirmed for this vehicle');
+  if (conf == null || conf < 55) miss.push('Evidence confidence of at least 55' + (conf != null ? ' (now ' + conf + ')' : ''));
+  if (Object.keys(sites).length < 3) miss.push('Verified competitor prices from 3 independent sites (now ' + Object.keys(sites).length + ')');
+  if (!cov || ['completed', 'no_results', 'conflicting', 'unverified'].indexOf(cov.outcome) < 0) miss.push('Completed competitor research');
+  if (user.reference_price == null) miss.push('Reference price (you supply it)');
+  if (user.complexity == null) miss.push('Manufacturing complexity (you supply it)');
+  if (!user.population) miss.push('Vehicle population (you supply it; never estimated)');
+  return { parts: ps, comps: cs, priced: priced, sites: sites, conf: conf, user: user, miss: miss, cov: cov, prj: prj };
+}
 function vOpp() {
-  var d = S.data, opps = d.opps || [];
-  var h = errNotes() + plate('Scored opportunities', table(['Title', 'Recommendation', 'Score', 'Confidence', 'Status', 'Summary'], opps.map(function (o) { return '<tr><td>' + esc(o.title) + '</td><td>' + esc(o.recommendation) + '</td><td class="num">' + esc(o.score) + '</td><td class="num">' + esc(o.confidence) + '</td><td>' + statusTag(o.status) + '</td><td>' + esc(o.summary) + '</td></tr>'; }), { empty: 'No opportunity has been scored. That is expected until every requirement below is met.' }), '', opps.length);
-  var ops = (S.data.steps || []).filter(function (s) { return s.kind === 'opportunity' && s.output; });
-  if (!ops.length) h += plate('What is blocking scores', emptyBox('No opportunity step has run yet.'));
-  ops.forEach(function (s) {
-    var o = s.output, j = (S.data.jobs || []).filter(function (x) { return x.id === s.job_id; })[0], p = j && (S.data.projects || []).filter(function (x) { return x.id === j.project_id; })[0];
-    var inp = (p && p.input) || {};
-    var groups = (o.blocked || []), mine = groups.filter(function (g) { return !inp.model || String(g.vehicles).toLowerCase().indexOf(String(inp.model).toLowerCase()) >= 0; });
-    var req = o.requirements || {};
-    var miss = (mine[0] && mine[0].missing_inputs) || o.global_missing || [];
-    var chk = [['Evidence confidence at least ' + req.min_evidence_confidence, /evidence confidence/], ['At least ' + req.min_verified_competitor_prices + ' verified competitor prices from different sites', /verified competitor prices/], ['Reference price', /reference price/], ['Design complexity', /design complexity/], ['Vehicle population data', /population/]];
-    var body = '<div class="pd"><p class="mu" style="margin:0 0 8px">Scores generated: <b>' + esc(o.scores_generated) + '</b>. Groups withheld: ' + esc(o.withheld_groups) + '.' + (mine.length !== groups.length ? ' This job\'s output also lists ' + (groups.length - mine.length) + ' group(s) for other vehicles; they are hidden here. Backend scoping to the project vehicle is still pending.' : '') + '</p>' +
-      chk.map(function (c) { var bad = miss.some(function (m) { return c[1].test(m); }); return '<div class="lvl">' + pill(bad ? 'r' : 'g', bad ? 'Missing' : 'Met') + '<div class="d">' + esc(c[0]) + '</div></div>'; }).join('') +
-      (miss.length ? '<ul class="ul mu" style="margin-top:8px">' + miss.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
-    h += plate('What is blocking scores', body, '', p ? p.title : 'Job');
-  });
+  var d = S.data, vid = S.sel.veh || '', h = errNotes() + vehBar(), v = vById(vid);
+  if (!v) return h + plate('Product opportunity', emptyBox('Opportunities are researched and scored one vehicle at a time. Choose a vehicle in the bar above.'));
+  var f = opportunityFacts(v), scored = (d.opps || []).filter(function (o) { return (d.oppv || []).some(function (x) { return x.opportunity_id === o.id && x.vehicle_id === vid; }); });
+  var fact = function (l, val) { return '<div class="lvl"><div class="d"><b>' + esc(l) + '</b><br>' + val + '</div></div>'; };
+  h += plate('Pipeline for ' + vehLabel(v), '<div class="pd">' +
+    fact('Target vehicle and component', f.parts.length ? f.parts.map(function (p) { return '<span class="mono">' + esc(p.part && p.part.number) + '</span> ' + compTag(p.component) + ' ' + applTag(p.applicability); }).join('<br>') : '<span class="mu">No part has confirmed fit for this vehicle yet.</span>') +
+    fact('Existing competitor products', f.comps.length ? f.comps.map(function (c) { return esc((c.mfr && c.mfr.name) || '') + ' ' + esc(c.name) + (c.price != null ? ' - ' + esc(c.price + ' ' + (c.currency || '')) + ' ' + (verifiedPrice(c) ? pill('g', 'price verified') : pill('y', 'price unverified')) : ' ' + pill('x', 'no price')); }).join('<br>') : '<span class="mu">None confirmed for this vehicle. ' + (f.cov ? 'Competitor research ended as "' + esc(f.cov.outcome) + '".' : 'Competitor research has not been run.') + '</span>') +
+    fact('Verified competitor pricing', Object.keys(f.sites).length + ' of 3 required independent sites' + (Object.keys(f.sites).length ? ': ' + Object.keys(f.sites).map(function (s) { return esc(s) + ' ' + esc(f.sites[s].price); }).join(', ') : '')) +
+    fact('Missing or underserved application', f.parts.length && !f.comps.length ? 'Research found no confirmed competitor lowering link for this vehicle. That is a lead, not a conclusion: check coverage first.' : f.comps.length ? 'Competitors exist for this vehicle.' : '<span class="mu">Cannot be judged: no fit-confirmed part.</span>') +
+    fact('Reference price', f.user.reference_price != null ? esc(f.user.reference_price) + ' USD (supplied by you)' : '<span class="mu">Missing</span>') +
+    fact('Manufacturing complexity', f.user.complexity != null ? esc(f.user.complexity) + ' / 100 (supplied by you)' : '<span class="mu">Missing</span>') +
+    fact('Vehicle population', f.user.population ? esc(JSON.stringify(f.user.population)) : '<span class="mu">Missing. Never estimated.</span>') +
+    fact('Evidence confidence', f.conf != null ? f.conf + ' / 100 (weakest confirmed part; at least 55 required)' : '<span class="mu">Not available</span>') + '</div>', '', 'gate applied by the engine');
+  h += plate('Why it is ' + (scored.length ? 'scored' : 'not scored'), '<div class="pd">' + (scored.length ? scored.map(function (o) { return '<div class="lvl">' + pill('g', 'Scored') + '<div class="d"><b>' + esc(o.title) + '</b>: score ' + esc(o.score) + ', confidence ' + esc(o.confidence) + ', ' + esc(o.recommendation) + '<br><span class="mu">' + esc(o.summary) + '</span></div></div>'; }).join('') :
+    '<p class="mu" style="margin:0 0 8px">No score exists, and none is generated unless every requirement below is met. The 55 confidence threshold and the three-independent-site verified price requirement are never lowered.</p>' + f.miss.map(function (m) { return '<div class="lvl">' + pill('r', 'Missing') + '<div class="d">' + esc(m) + '</div></div>'; }).join('')) + '</div>', '', scored.length ? scored.length : f.miss.length + ' missing');
+  var ops = (d.steps || []).filter(function (s) { return s.kind === 'opportunity' && s.output && f.prj && (d.jobs || []).some(function (j) { return j.id === s.job_id && j.project_id === f.prj.id; }); });
+  ops.forEach(function (s) { var o = s.output; h += plate('Engine result for the latest job', '<div class="pd">' + kv([['Scores generated', o.scores_generated], ['Groups withheld', o.withheld_groups], ['Missing, as the engine reported it', (o.global_missing || []).concat((o.blocked || []).reduce(function (a, b) { return a.concat(b.missing_inputs || []); }, [])).join('; ')]]) + '</div>'); });
   return h;
 }
 
@@ -565,7 +736,6 @@ function render() {
   $('kp').innerHTML = S.view === 'overview' ? kpRow() : '';
   $('view').innerHTML = VIEWS[S.view]();
   m.scrollTop = top;
-  if (S.view === 'xref') cmpParts();
   updatePoll();
 }
 function loginHtml() {
@@ -578,7 +748,7 @@ function updatePoll() {
 }
 function stopPoll() { if (S.poll) { clearInterval(S.poll); S.poll = null; } }
 async function refreshLive() {
-  try { var k = ['projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'items', 'cover', 'opps', 'xrefs', 'vehicles']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
+  try { var k = ['projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'capps', 'items', 'cover', 'opps', 'oppv', 'xrefs', 'xev', 'xevd', 'pnums', 'specs', 'vehicles']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
 }
 async function boot() {
   S.sess = loadSess(); renderShell();
@@ -589,6 +759,7 @@ async function startJob() {
   var g = function (i) { return $(i).value.trim(); }, msg = $('rj-msg');
   var inp = { make: g('rj-make'), model: g('rj-model'), suspension_system: $('rj-susp').value };
   if (g('rj-chassis')) inp.chassis_code = g('rj-chassis');
+  var usr = {}; if (g('rj-ref')) usr.reference_price = Number(g('rj-ref')); if (g('rj-cx')) usr.complexity = Number(g('rj-cx')); if (Object.keys(usr).length) inp.user = usr;
   if (g('rj-yf')) inp.year_from = Number(g('rj-yf')); if (g('rj-yt')) inp.year_to = Number(g('rj-yt'));
   if (!inp.make || !inp.model) { msg.textContent = 'Make and model are required.'; return; }
   if (inp.year_from && inp.year_to && inp.year_from > inp.year_to) { msg.textContent = 'Year from is after year to.'; return; }
@@ -602,25 +773,33 @@ async function startJob() {
 }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-pf],[data-job],[data-cancel],[data-comp],#rj-go,#signout,#dclose,#shade') : null; if (!t) return;
+  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],#jobsall,#rj-go,#signout,#dclose,#shade') : null; if (!t) return;
   if (t.dataset.view) { S.view = t.dataset.view; render(); }
   else if (t.dataset.cancel) { if (window.confirm('Cancel this job?')) rpc('pi_cancel_job', { p_job: t.dataset.cancel }).then(function () { toast('Cancel requested', 'ok'); return refreshLive(); }, function (er) { toast('Could not cancel: ' + er.message, 'bad'); }); }
   else if (t.dataset.job) { S.sel.job = t.dataset.job; S.view = 'research'; render(); }
-  else if (t.dataset.veh) { S.sel.veh = t.dataset.veh; render(); }
+  else if (t.dataset.veh) { S.sel.veh = t.dataset.veh; S.sel.xpart = null; S.sel.xcand = null; render(); }
   else if (t.dataset.part) partDetail(t.dataset.part);
   else if (t.dataset.comp) compDetail(t.dataset.comp);
-  else if (t.dataset.pf) { S.filt.pf = t.dataset.pf; render(); }
+  else if (t.dataset.cat) catalogDetail(t.dataset.cat);
+  else if (t.dataset.xpart) { S.sel.xpart = t.dataset.xpart; S.sel.xcand = null; render(); }
+  else if (t.dataset.xcand) { S.sel.xcand = t.dataset.xcand; render(); }
+  else if (t.dataset.xpair) xrefDetail(t.dataset.xpair);
+  else if (t.dataset.compClass) { S.filt.pc = t.dataset.compClass; S.filt.pf = 'all'; S.filt.pq = ''; S.view = 'parts'; render(); }
+  else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
+  else if (t.id === 'jobsall') { S.filt.alljobs = !S.filt.alljobs; render(); }
   else if (t.id === 'rj-go') startJob();
   else if (t.id === 'signout') signOut();
   else if (t.id === 'dclose' || t.id === 'shade') closeDrawer();
 });
 document.addEventListener('input', function (e) {
   var id = e.target.id, c = e.target;
-  if (id === 'vq' || id === 'pq' || id === 'cq') { S.filt[id] = c.value; var pos = c.selectionStart; render(); var n = $(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }
+  if (id === 'vq' || id === 'pq' || id === 'cq' || id === 'vy') { S.filt[id] = c.value; var pos = c.selectionStart; render(); var n = $(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }
 });
 document.addEventListener('change', function (e) {
-  if (e.target.id === 'pc') { S.filt.pc = e.target.value; render(); }
-  if (e.target.id === 'xa' || e.target.id === 'xb') cmpParts();
+  var ci = e.target.id, cv = e.target.value, fm = { pc: 'pc', pf: 'pf', pk: 'pk', ck: 'ck', cv: 'cv', vmake: 'vmake' };
+  if (fm[ci]) { S.filt[fm[ci]] = cv; render(); }
+  if (ci === 'vsel') { S.sel.veh = cv; S.sel.xpart = null; S.sel.xcand = null; render(); }
+  if (ci === 'xother') { S.sel.xcand = cv || null; render(); }
 });
 document.addEventListener('submit', async function (e) {
   if (e.target.id !== 'loginf') return; e.preventDefault();
@@ -637,7 +816,7 @@ window.addEventListener('message', function (e) {
   /* AUTH_TOKEN messages are deliberately ignored: that token is for the production project. */
 });
 try { if (window.parent !== window) window.parent.postMessage({ type: 'tgk-tool-ready' }, '*'); } catch (e) {}
-window.PIC_TEST = { esc: esc, safeUrl: safeUrl, whyStatus: whyStatus, jwtPayload: jwtPayload, SB_URL: function () { return SB_URL; } };
+window.PIC_TEST = { matchState: matchState, applTag: applTag, esc: esc, safeUrl: safeUrl, whyStatus: whyStatus, jwtPayload: jwtPayload, SB_URL: function () { return SB_URL; } };
 (function () { var t = 'light'; try { t = localStorage.getItem('tgk-cc-theme') || 'light'; } catch (e) {} document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); window.addEventListener('storage', function (e) { if (e.key === 'tgk-cc-theme') document.documentElement.setAttribute('data-theme', e.newValue === 'dark' ? 'dark' : 'light'); }); })();
 boot();
 </script>
