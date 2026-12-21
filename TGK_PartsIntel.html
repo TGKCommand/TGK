@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TGK Motorsport - Parts Intelligence</title>
 <!--
-  TGK Parts Intelligence Center (PIC) - first functional version, SANDBOX ONLY.
-  Reads the real pi_* tables of the sandbox Supabase project jorrsiirfvvdovabdubh. It never talks to production.
-  Sign-in: the Command Center session belongs to the production project, so it is NOT forwarded here. This tool signs
-  in to the sandbox's own auth with a sandbox account. Only the identity e-mail is taken from the Command Center to pre-fill the form.
+  TGK Parts Intelligence Center (PIC) - production build.
+  Reads the pi_* tables of the production Supabase project (PROD_REF below) and nothing else.
+  Sign-in: the Command Center owns it. This file receives the token by postMessage (AUTH_TOKEN from TGK_CC), accepts it only if it
+  was issued by the production project, and never signs in or refreshes by itself (it asks the Command Center for a fresh one).
+  Every database request goes through one function that refuses any host except the production host.
   Writes: start a research job (rpc pi_start_research) and cancel your own job (rpc pi_cancel_job). Nothing else is written.
+  Permissions are enforced by the database (row level security and pi_is_admin); the buttons only mirror them.
   Data shown comes only from the database. There is no demo data in this file.
   Version badge: PIC_VERSION below.
 -->
@@ -165,8 +167,6 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.5}
 @media (max-width:640px){.bd{padding:12px 10px 60px}.tb{min-height:58px;padding:8px 14px 8px 34px}.tb::before{left:16px}.tb::after{left:34px;width:84px}.tb h1{font-size:19px}.tb .s{font-size:13.5px}.tabs,.kp{padding-left:10px;padding-right:10px}.kp>div{flex:1 1 45%}.kv{font-size:22px}}
 
 /* ---- Parts Intelligence additions, built only from the shared tokens above ---- */
-.sbxbar{margin:0;border-radius:0;border-width:0 0 1px;padding:6px 24px;align-items:center;font-size:13.5px}
-.sbxbar b{letter-spacing:.1em}
 .row.click{cursor:pointer;border-left:4px solid transparent}
 .row.click:hover{background:var(--bg2)}
 .row.click.on{border-left-color:var(--teal);background:var(--teal-bg)}
@@ -187,18 +187,16 @@ textarea.in{min-height:90px;resize:vertical;line-height:1.5}
 .lvl:first-child{border-top:0}
 .lvl .d{flex:1}
 td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);border:1px solid var(--bd);border-radius:2px;padding:8px;font-size:12px;margin:4px 0;max-height:240px;overflow:auto}
-@media (max-width:640px){.kvl{grid-template-columns:1fr}.sbxbar{padding:6px 14px}.cd.third,.col2{flex-basis:100%}}
+@media (max-width:640px){.kvl{grid-template-columns:1fr}.cd.third,.col2{flex-basis:100%}}
 </style>
 </head>
 <body>
 <div class="tb">
-  <h1>Parts Intelligence</h1><span class="s" id="tb-sub">Sign in to the sandbox</span>
+  <h1>Parts Intelligence</h1><span class="s" id="tb-sub">Waiting for the Command Center sign-in</span>
   <span class="sp"></span>
   <span class="who" id="who">not signed in</span>
-  <button class="bt" type="button" id="signout" style="display:none">Sign out</button>
   <span class="ver" id="ver"></span>
 </div>
-<div class="warn sbxbar"><b>SANDBOX</b><span>Project jorrsiirfvvdovabdubh. Test data from sandbox research runs. Not production.</span></div>
 <div class="tabs" id="tabs" role="tablist"></div>
 <div class="kp" id="kp"></div>
 <div id="main"><div class="bd" id="view"><div class="cd"><div class="empty"><span class="spin"></span> Loading Parts Intelligence&hellip;</div></div></div></div>
@@ -207,12 +205,12 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v0.3.0';
+var PIC_VERSION = 'v1.0.0';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
-var SANDBOX_REF = 'jorrsiirfvvdovabdubh';
-var SB_URL = 'https://' + SANDBOX_REF + '.supabase.co';
-var SB_KEY = 'sb_publishable_Y-RqXFi5pcVZgrpv3j3dSw_S6jDBiru';   /* publishable (public by design); every table is protected by row level security */
-var SESS_KEY = 'tgk_pic_sandbox_session';                         /* sandbox session only; never the Command Center key */
+var PROD_REF = 'piamamighqiielfztgic';
+var SB_URL = 'https://' + PROD_REF + '.supabase.co';
+var SB_HOST = PROD_REF + '.supabase.co';
+var SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';   /* publishable (public by design); every table is protected by row level security */
 var CC_TRUST = /^https:\/\/([a-z0-9-]+\.)*tgkmotorsport\.com$|^https:\/\/tgkcommand\.github\.io$/i;
 var CATEGORY_SLUG = 'air-suspension-lowering-links';
 
@@ -223,45 +221,57 @@ function link(u, label) { var s = safeUrl(u); return s ? '<a href="' + esc(s) + 
 function when(t) { if (!t) return ''; var d = new Date(t); return isNaN(d) ? '' : d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; }
 function num(n) { return n == null ? 0 : Number(n); }
 
-/* ------------------------------------------------------------------ session (sandbox auth) */
-var S = { sess: null, me: '', admin: false, ccEmail: '', data: {}, view: 'overview', sel: { veh: null }, prefill: null, filt: { pf: 'all', pc: 'all', pk: 'all', pq: '', vq: '', vy: '', vmake: '', cq: '', ck: 'all', cv: 'all', alljobs: false }, poll: null };
+/* ------------------------------------------------------------------ session (Command Center hand-off) */
+var S = { sess: null, me: '', admin: false, ccEmail: '', data: {}, view: 'overview', sel: { veh: null }, prefill: null, filt: { pf: 'all', pc: 'all', pk: 'all', pq: '', vq: '', vy: '', vmake: '', cq: '', ck: 'all', cv: 'all', alljobs: false }, poll: null, authErr: '' };
 function jwtPayload(t) { try { var p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return JSON.parse(atob(p)); } catch (e) { return {}; } }
-function loadSess() {
-  try {
-    var s = JSON.parse(sessionStorage.getItem(SESS_KEY) || 'null');
-    if (s && s.access_token && jwtPayload(s.access_token).ref === SANDBOX_REF) return s;   /* a token from any other project is thrown away */
-  } catch (e) {}
-  sessionStorage.removeItem(SESS_KEY); return null;
+/* A token is accepted only if it says, in the claims that identify the issuer, that it belongs to the production project.
+   Supabase user tokens carry iss = https://<ref>.supabase.co/auth/v1 (and some carry ref). Whatever is present must match; at least one must be present. */
+function tokenProblem(t) {
+  var p = jwtPayload(t);
+  if (!p || (!p.iss && !p.ref)) return 'The token does not say which project it belongs to.';
+  if (p.ref && p.ref !== PROD_REF) return 'The token belongs to a different project.';
+  if (p.iss) { var m = /^https:\/\/([a-z0-9]+)\.supabase\.co\/auth\/v1\/?$/.exec(String(p.iss)); if (!m || m[1] !== PROD_REF) return 'The token belongs to a different project.'; }
+  if (p.role !== 'authenticated') return 'The token is not a signed-in user token.';
+  if (!p.exp || p.exp * 1000 <= Date.now()) return 'The token has expired.';
+  return '';
 }
-function saveSess(r) {
-  var p = jwtPayload(r.access_token);
-  if (p.ref !== SANDBOX_REF) throw new Error('This sign-in is not for the sandbox project. Refused.');
-  S.sess = { access_token: r.access_token, refresh_token: r.refresh_token, exp: (p.exp || 0) * 1000, email: (r.user && r.user.email) || S.sess && S.sess.email || '' };
-  sessionStorage.setItem(SESS_KEY, JSON.stringify(S.sess));
+function setSess(d) {
+  var why = tokenProblem(d.access_token);
+  if (why) { S.sess = null; S.authErr = why + ' Refused.'; return false; }
+  var p = jwtPayload(d.access_token);
+  S.sess = { access_token: d.access_token, refresh_token: '', exp: p.exp * 1000, email: d.email || (p.email || '') }; S.authErr = '';
+  return true;
 }
-async function signIn(email, pw) {
-  var r = await fetch(SB_URL + '/auth/v1/token?grant_type=password', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email, password: pw }) });
-  var j = await r.json().catch(function () { return {}; });
-  if (!r.ok || !j.access_token) throw new Error(j.error_description || j.msg || j.message || ('Sign-in failed (HTTP ' + r.status + ')'));
-  saveSess(j);
+var _waiters = [], _asked = 0;
+function askParent(force) {
+  return new Promise(function (res) {
+    if (window.parent === window || (!force && Date.now() - _asked < 15000)) return res();
+    _asked = Date.now(); var t = setTimeout(res, 2500);
+    _waiters.push(function () { clearTimeout(t); res(); });
+    try { window.parent.postMessage({ type: 'tgk-tool-ready' }, '*'); } catch (e) { clearTimeout(t); res(); }
+  });
 }
-async function refresh() {
-  if (!S.sess || !S.sess.refresh_token) throw new Error('not signed in');
-  var r = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: S.sess.refresh_token }) });
-  var j = await r.json().catch(function () { return {}; });
-  if (!r.ok || !j.access_token) { signOut(true); throw new Error('Your sandbox session ended. Sign in again.'); }
-  saveSess(j);
+async function token() {
+  if (S.sess && S.sess.exp - Date.now() > 120000) return S.sess.access_token;
+  await askParent(true);
+  if (S.sess && S.sess.exp > Date.now()) return S.sess.access_token;
+  return '';
 }
-function signOut(silent) { sessionStorage.removeItem(SESS_KEY); S.sess = null; S.data = {}; stopPoll(); if (!silent) boot(); else renderShell(); }
+function signOut() { S.sess = null; S.data = {}; S.loaded = false; stopPoll(); renderShell(); }
 
 /* ------------------------------------------------------------------ database access (REST, row level security applies) */
+/* the only way out of this page: refuses any host that is not the production Supabase host */
+function pfetch(url, init) {
+  var u; try { u = new URL(url); } catch (e) { throw new Error('Blocked request: bad URL.'); }
+  if (u.protocol !== 'https:' || u.host !== SB_HOST) throw new Error('Blocked request to a host that is not the production database.');
+  return fetch(u.href, init);
+}
 async function api(path, opt) {
   opt = opt || {};
-  if (!S.sess) throw new Error('Not signed in');
-  if (S.sess.exp && S.sess.exp - Date.now() < 60000) await refresh();
-  var go = function () { return fetch(SB_URL + '/rest/v1/' + path, { method: opt.method || 'GET', headers: Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + S.sess.access_token, 'Content-Type': 'application/json' }, opt.headers || {}), body: opt.body ? JSON.stringify(opt.body) : undefined }); };
-  var r = await go();
-  if (r.status === 401) { await refresh(); r = await go(); }
+  var tk = await token(); if (!tk) throw new Error('Not signed in. Reopen Parts Intelligence from the Command Center.');
+  var go = function (t) { return pfetch(SB_URL + '/rest/v1/' + path, { method: opt.method || 'GET', headers: Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, opt.headers || {}), body: opt.body ? JSON.stringify(opt.body) : undefined }); };
+  var r = await go(tk);
+  if (r.status === 401) { S.sess = S.sess && S.sess.exp > Date.now() + 5000 ? Object.assign({}, S.sess, { exp: 0 }) : S.sess; var t2 = await token(); if (t2 && t2 !== tk) r = await go(t2); }
   var t = await r.text(), j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
   if (!r.ok) { var m = (j && (j.message || j.error || j.hint)) || t || ('HTTP ' + r.status); var er = new Error(m); er.status = r.status; throw er; }
   return j;
@@ -311,7 +321,7 @@ function progFor(jid) { return (S.data.progress || []).filter(function (p) { ret
 
 /* ------------------------------------------------------------------ UI pieces (TGK Command Center tool skin: same classes as Group Ops / Fitment) */
 var SECTIONS = [['overview', 'Overview'], ['vehicles', 'Vehicle Research'], ['parts', 'Parts Database'], ['research', 'Research Center'], ['xref', 'Cross-Reference'], ['comp', 'Competitors'], ['opp', 'Opportunities']];
-var SUBS = { overview: 'What the sandbox research engine has stored, and how much of it is proven', vehicles: 'Vehicles and the research stored for each', parts: 'Every part number found, with classification and evidence', research: 'Start research jobs and inspect every step', xref: 'Possible interchangeable parts. Nothing is confirmed without verified evidence', comp: 'Competitor lowering links found by research', opp: 'Potential TGK products. Scored only when every requirement is met' };
+var SUBS = { overview: 'What the research engine has stored, and how much of it is proven', vehicles: 'Vehicles and the research stored for each', parts: 'Every part number found, with classification and evidence', research: 'Start research jobs and inspect every step', xref: 'Possible interchangeable parts. Nothing is confirmed without verified evidence', comp: 'Competitor lowering links found by research', opp: 'Potential TGK products. Scored only when every requirement is met' };
 function emptyBox(msg, title) { return '<div class="empty">' + (title ? '<b>' + esc(title) + '</b>' : '') + esc(msg || '') + '</div>'; }
 function stateBox(kind, msg) { return '<div class="cd">' + (kind === 'err' ? emptyBox(msg, 'Could not load') : '<div class="empty">' + (kind === 'spin' ? '<span class="spin"></span> ' : '') + esc(msg) + '</div>') + '</div>'; }
 function plate(title, inner, cls, n) { return '<div class="cd ' + (cls || '') + '"><div class="ch">' + esc(title) + (n != null && n !== '' ? ' <span class="n">' + esc(n) + '</span>' : '') + '</div>' + inner + '</div>'; }
@@ -461,13 +471,13 @@ function vOverview() {
     lim('y', fit + ' of ' + parts.length + ' parts have fit confirmed for their vehicle', 'A page must name the vehicle next to the part number. Shared Cayenne / Q7 / Q8 pages do not count.') +
     lim('y', (d.specs || []).length + ' dimensions or specifications stored', 'Nothing is estimated. Unknown components get no dimensions at all.') +
     lim('y', priced + ' of ' + (d.comps || []).length + ' competitor products have a price verified on its page', 'Scoring needs three verified prices from three different external sites.') +
-    lim('x', 'No demo or sample records are used', 'Every number in this tool is counted from the sandbox database.'), '', 'what is and is not proven');
-  if (!parts.length && !jobs.length) h += plate('Getting started', emptyBox('No research has been run in the sandbox yet. Start one in the Research Center.', 'Nothing stored yet'));
+    lim('x', 'No demo or sample records are used', 'Every number in this tool is counted from the database.'), '', 'what is and is not proven');
+  if (!parts.length && !jobs.length) h += plate('Getting started', emptyBox('No research has been run yet. Start one in the Research Center.', 'Nothing stored yet'));
   return h;
 }
 function kpRow() {
   var d = S.data, parts = d.parts || [], na = function (k) { return S.errs && S.errs[k]; };
-  var items = [['Vehicles', (d.vehicles || []).length, 'vehicles', 'in the sandbox'], ['Parts found', parts.length, 'parts', 'for vehicles'], ['Fit confirmed', parts.filter(function (p) { return p.applicability === 'confirmed'; }).length, 'parts', 'on a source page'], ['Cross-refs', (d.xrefs || []).length, 'xrefs', 'pairs'], ['Competitors', (d.comps || []).length, 'comps', 'products'], ['Scored', (d.opps || []).length, 'opps', 'opportunities'], ['Jobs', (d.jobs || []).length, 'jobs', 'research runs']];
+  var items = [['Vehicles', (d.vehicles || []).length, 'vehicles', 'in the database'], ['Parts found', parts.length, 'parts', 'for vehicles'], ['Fit confirmed', parts.filter(function (p) { return p.applicability === 'confirmed'; }).length, 'parts', 'on a source page'], ['Cross-refs', (d.xrefs || []).length, 'xrefs', 'pairs'], ['Competitors', (d.comps || []).length, 'comps', 'products'], ['Scored', (d.opps || []).length, 'opps', 'opportunities'], ['Jobs', (d.jobs || []).length, 'jobs', 'research runs']];
   return items.map(function (x) { return '<div><div class="kl">' + esc(x[0]) + '</div><div class="kv">' + (na(x[2]) ? 'n/a' : x[1]) + '</div><div class="ks">' + esc(x[3]) + '</div></div>'; }).join('');
 }
 
@@ -502,7 +512,7 @@ function vVehicles() {
   var h = errNotes() + vehBar();
   var left = '<div class="bar"><select class="in" id="vmake"><option value="">All makes</option>' + Object.keys(makes).sort().map(function (m) { return '<option' + (f.vmake === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select>' +
     '<input type="search" class="in q" id="vq" placeholder="Model, generation, engine" value="' + esc(f.vq) + '"><input type="number" class="in" id="vy" min="1900" max="2100" placeholder="Year" style="flex:0 1 90px" value="' + esc(f.vy) + '"></div>' +
-    (!(d.vehicles || []).length ? emptyBox('No vehicles in the sandbox yet.') : list.length ? list.map(function (v) { return '<div class="row click' + (S.sel.veh === v.id ? ' on' : '') + '" data-veh="' + esc(v.id) + '"><div class="t"><b>' + esc(vehLabel(v)) + '</b><span>' + esc([v.generation, v.engine, v.suspension_system].filter(Boolean).join(' - ') || 'no further detail') + '</span></div></div>'; }).join('') : emptyBox('No vehicle matches these filters.'));
+    (!(d.vehicles || []).length ? emptyBox('No vehicles yet.') : list.length ? list.map(function (v) { return '<div class="row click' + (S.sel.veh === v.id ? ' on' : '') + '" data-veh="' + esc(v.id) + '"><div class="t"><b>' + esc(vehLabel(v)) + '</b><span>' + esc([v.generation, v.engine, v.suspension_system].filter(Boolean).join(' - ') || 'no further detail') + '</span></div></div>'; }).join('') : emptyBox('No vehicle matches these filters.'));
   var v = vById(S.sel.veh), right = '';
   if (!v) right = plate('Vehicle', emptyBox('Select a vehicle on the left (or in the bar above). Choosing "All vehicles" shows every vehicle\'s data in the other tabs.'));
   else {
@@ -578,7 +588,7 @@ function vResearch() {
     '<div class="fld"><label class="lb">Suspension</label><select class="in" id="rj-susp"><option value="air">Air</option></select></div><div class="fld"><label class="lb">Depth</label><select class="in" id="rj-depth"><option value="quick">Quick</option><option value="full" selected>Full</option><option value="deep">Deep</option></select></div></div>' +
     '<div class="lb sec">Your own inputs for scoring (optional; never estimated for you)</div><div class="fr"><div class="fld"><label class="lb">Reference price (USD)</label><input class="in" id="rj-ref" type="number" min="0" step="0.01"></div><div class="fld"><label class="lb">Design complexity (0 to 100)</label><input class="in" id="rj-cx" type="number" min="0" max="100"></div></div>' +
     '<button class="bt p" id="rj-go" type="button">Start research</button> <span class="mu" id="rj-msg"></span>' +
-    '<div class="hint">Category: air suspension lowering links. A job uses the sandbox research function and web search, so it costs sandbox API usage. Results appear below as the steps finish.</div></div>');
+    '<div class="hint">Category: air suspension lowering links. A job uses the research function and web search, so it costs API usage. Results appear below as the steps finish.</div></div>');
   var vid = S.sel.veh || '', pr = d.projects || [];
   if (vid && !S.filt.alljobs) { var ids = (d.items || []).filter(function (i) { return i.target_id === vid; }).map(function (i) { return i.project_id; }); pr = pr.filter(function (p) { return ids.indexOf(p.id) >= 0; }); }
   h += plate('Jobs' + (vid && !S.filt.alljobs ? ' for ' + vehLabel(vById(vid)) : ''), (vid ? '<div class="bar"><button class="bt sm" type="button" id="jobsall">' + (S.filt.alljobs ? 'Only this vehicle' : 'Show jobs for all vehicles') + '</button></div>' : '') + table(['Started', 'Vehicle / title', 'Depth', 'Status', 'Progress', ''], pr.map(function (p) {
@@ -722,24 +732,24 @@ function vOpp() {
 var VIEWS = { overview: vOverview, vehicles: vVehicles, parts: vParts, research: vResearch, xref: vXref, comp: vComp, opp: vOpp };
 function paintChrome() {
   $('ver').textContent = PIC_VERSION;
-  $('signout').style.display = S.sess ? '' : 'none';
   $('who').textContent = S.sess ? (S.sess.email || '').split('@')[0] + (S.admin ? ' (admin)' : '') : 'not signed in';
   var ct = { parts: (S.data.parts || []).length, comp: (S.data.comps || []).length, research: (S.data.jobs || []).length };
   $('tabs').innerHTML = S.sess ? SECTIONS.map(function (s) { return '<button class="tab' + (S.view === s[0] ? ' on' : '') + '" data-view="' + s[0] + '" role="tab">' + s[1] + (S.loaded && ct[s[0]] ? ' <span class="ct">' + ct[s[0]] + '</span>' : '') + '</button>'; }).join('') : '';
-  $('tb-sub').textContent = S.sess ? SUBS[S.view] : 'Sign in to the sandbox';
+  $('tb-sub').textContent = S.sess ? SUBS[S.view] : (S.authErr ? 'Sign-in refused' : 'Waiting for the Command Center sign-in');
 }
 function renderShell() { paintChrome(); if (!S.sess) { $('kp').innerHTML = ''; $('view').innerHTML = loginHtml(); return; } render(); }
 function render() {
   paintChrome();
   var m = $('main'), top = m.scrollTop;
-  if (!S.loaded) { $('kp').innerHTML = ''; $('view').innerHTML = stateBox('spin', 'Loading Parts Intelligence from the sandbox database...'); return; }
+  if (!S.loaded) { $('kp').innerHTML = ''; $('view').innerHTML = stateBox('spin', 'Loading Parts Intelligence...'); return; }
   $('kp').innerHTML = S.view === 'overview' ? kpRow() : '';
   $('view').innerHTML = VIEWS[S.view]();
   m.scrollTop = top;
   updatePoll();
 }
 function loginHtml() {
-  return '<div class="cd login"><div class="ch">Sign in to the sandbox</div><form class="pd" id="loginf" autocomplete="on"><p class="mu" style="margin-top:0">The Command Center sign-in belongs to the production project, so it is not shared with this tool. Use your sandbox account.</p><div class="fld"><label class="lb">Email</label><input class="in" id="le" type="email" required autocomplete="username" value="' + esc(S.ccEmail) + '"></div><div class="fld"><label class="lb">Password</label><input class="in" id="lp" type="password" required autocomplete="current-password"></div><button class="bt p" type="submit">Sign in</button> <span id="lm" class="rd"></span></form></div>';
+  var inFrame = window.parent !== window;
+  return '<div class="cd login"><div class="ch">' + (S.authErr ? 'Sign-in refused' : 'Waiting for the Command Center sign-in') + '</div><div class="pd"><p class="mu" style="margin-top:0">' + esc(S.authErr || (inFrame ? 'Parts Intelligence uses the Command Center sign-in. If this does not clear in a few seconds, reload the Command Center.' : 'Open Parts Intelligence from the Command Center. It does not have its own sign-in.')) + '</p></div></div>';
 }
 function updatePoll() {
   var active = (S.data.jobs || []).some(function (j) { return j.status === 'queued' || j.status === 'running'; });
@@ -751,8 +761,10 @@ async function refreshLive() {
   try { var k = ['projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'capps', 'items', 'cover', 'opps', 'oppv', 'xrefs', 'xev', 'xevd', 'pnums', 'specs', 'vehicles']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
 }
 async function boot() {
-  S.sess = loadSess(); renderShell();
-  if (S.sess) { S.loaded = false; render(); try { await loadAll(); } catch (e) { $('view').innerHTML = stateBox('err', e.message + '. Check the connection and reload.'); return; } render(); }
+  renderShell();
+  if (!S.sess) { await askParent(true); }
+  if (S.sess) { S.loaded = false; renderShell(); try { await loadAll(); } catch (e) { $('view').innerHTML = stateBox('err', e.message + '. Check the connection and reload.'); return; } render(); }
+  else renderShell();
 }
 
 async function startJob() {
@@ -763,7 +775,7 @@ async function startJob() {
   if (g('rj-yf')) inp.year_from = Number(g('rj-yf')); if (g('rj-yt')) inp.year_to = Number(g('rj-yt'));
   if (!inp.make || !inp.model) { msg.textContent = 'Make and model are required.'; return; }
   if (inp.year_from && inp.year_to && inp.year_from > inp.year_to) { msg.textContent = 'Year from is after year to.'; return; }
-  if (!window.confirm('Start sandbox research for ' + inp.make + ' ' + inp.model + (inp.chassis_code ? ' ' + inp.chassis_code : '') + '? It uses sandbox web search and API credits.')) return;
+  if (!window.confirm('Start research for ' + inp.make + ' ' + inp.model + (inp.chassis_code ? ' ' + inp.chassis_code : '') + '? It uses web search and API credits.')) return;
   $('rj-go').disabled = true; msg.textContent = 'Starting...';
   try {
     var r = await rpc('pi_start_research', { title: [inp.make, inp.model, inp.chassis_code].filter(Boolean).join(' ') + ' - lowering links', research_type: 'vehicle', category_slug: CATEGORY_SLUG, depth: $('rj-depth').value, input: inp });
@@ -773,7 +785,7 @@ async function startJob() {
 }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],#jobsall,#rj-go,#signout,#dclose,#shade') : null; if (!t) return;
+  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],#jobsall,#rj-go,#dclose,#shade') : null; if (!t) return;
   if (t.dataset.view) { S.view = t.dataset.view; render(); }
   else if (t.dataset.cancel) { if (window.confirm('Cancel this job?')) rpc('pi_cancel_job', { p_job: t.dataset.cancel }).then(function () { toast('Cancel requested', 'ok'); return refreshLive(); }, function (er) { toast('Could not cancel: ' + er.message, 'bad'); }); }
   else if (t.dataset.job) { S.sel.job = t.dataset.job; S.view = 'research'; render(); }
@@ -788,7 +800,6 @@ document.addEventListener('click', function (e) {
   else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
   else if (t.id === 'jobsall') { S.filt.alljobs = !S.filt.alljobs; render(); }
   else if (t.id === 'rj-go') startJob();
-  else if (t.id === 'signout') signOut();
   else if (t.id === 'dclose' || t.id === 'shade') closeDrawer();
 });
 document.addEventListener('input', function (e) {
@@ -801,22 +812,22 @@ document.addEventListener('change', function (e) {
   if (ci === 'vsel') { S.sel.veh = cv; S.sel.xpart = null; S.sel.xcand = null; render(); }
   if (ci === 'xother') { S.sel.xcand = cv || null; render(); }
 });
-document.addEventListener('submit', async function (e) {
-  if (e.target.id !== 'loginf') return; e.preventDefault();
-  var b = e.target.querySelector('button'); b.disabled = true; $('lm').textContent = '';
-  try { await signIn($('le').value.trim(), $('lp').value); await boot(); } catch (er) { $('lm').textContent = er.message; b.disabled = false; }
-});
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
 
-/* ---- Command Center hand-off: identity only, never a token ---- */
+/* ---- Command Center hand-off: only the Command Center that is showing this page, only AUTH_TOKEN from TGK_CC, only a production token ---- */
 window.addEventListener('message', function (e) {
   var d = e && e.data; if (!d || typeof d !== 'object' || e.source !== window.parent || !CC_TRUST.test(e.origin || '')) return;
-  if (d.type === 'tgk-identity' && d.email) { S.ccEmail = String(d.email); var le = $('le'); if (le && !le.value) le.value = S.ccEmail; }
+  if (d.type === 'tgk-identity' && d.email) { S.ccEmail = String(d.email).toLowerCase(); }
   if (d.type === 'tgk-theme' && d.theme) document.documentElement.setAttribute('data-theme', d.theme === 'dark' ? 'dark' : 'light');
-  /* AUTH_TOKEN messages are deliberately ignored: that token is for the production project. */
+  if (d.source === 'TGK_CC' && d.type === 'AUTH_TOKEN' && d.access_token) {
+    var wasIn = !!S.sess, prev = S.sess && S.sess.access_token;
+    if (setSess({ access_token: d.access_token, email: d.email || S.ccEmail })) { _waiters.splice(0).forEach(function (f) { f(); }); if (!wasIn && !S.loaded) boot(); else if (prev !== d.access_token) paintChrome(); }
+    else { _waiters.splice(0).forEach(function (f) { f(); }); signOut(); }
+  }
+  if (d.source === 'TGK_CC' && d.type === 'SIGN_OUT') signOut();
 });
 try { if (window.parent !== window) window.parent.postMessage({ type: 'tgk-tool-ready' }, '*'); } catch (e) {}
-window.PIC_TEST = { matchState: matchState, applTag: applTag, esc: esc, safeUrl: safeUrl, whyStatus: whyStatus, jwtPayload: jwtPayload, SB_URL: function () { return SB_URL; } };
+window.PIC_TEST = { matchState: matchState, applTag: applTag, esc: esc, safeUrl: safeUrl, whyStatus: whyStatus, jwtPayload: jwtPayload, SB_URL: function () { return SB_URL; }, tokenProblem: tokenProblem };
 (function () { var t = 'light'; try { t = localStorage.getItem('tgk-cc-theme') || 'light'; } catch (e) {} document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); window.addEventListener('storage', function (e) { if (e.key === 'tgk-cc-theme') document.documentElement.setAttribute('data-theme', e.newValue === 'dark' ? 'dark' : 'light'); }); })();
 boot();
 </script>
