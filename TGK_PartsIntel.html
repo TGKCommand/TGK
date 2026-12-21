@@ -778,7 +778,7 @@ async function startJob() {
   if (!window.confirm('Start research for ' + inp.make + ' ' + inp.model + (inp.chassis_code ? ' ' + inp.chassis_code : '') + '? It uses web search and API credits.')) return;
   $('rj-go').disabled = true; msg.textContent = 'Starting...';
   try {
-    var r = await rpc('pi_start_research', { title: [inp.make, inp.model, inp.chassis_code].filter(Boolean).join(' ') + ' - lowering links', research_type: 'vehicle', category_slug: CATEGORY_SLUG, depth: $('rj-depth').value, input: inp });
+    var r = await rpc('pi_start_research', { p: { title: [inp.make, inp.model, inp.chassis_code].filter(Boolean).join(' ') + ' - lowering links', research_type: 'vehicle', category_slug: CATEGORY_SLUG, depth: $('rj-depth').value, input: inp } });   // the database function takes ONE json argument named p
     S.sel.job = r && r.project_id; msg.textContent = 'Started. Progress updates below.'; toast('Research started', 'ok');
     await refreshLive(); render();
   } catch (e) { msg.textContent = 'Could not start: ' + e.message; toast('Could not start research', 'bad'); $('rj-go').disabled = false; }

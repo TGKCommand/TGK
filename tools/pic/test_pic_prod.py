@@ -210,7 +210,7 @@ with sync_playwright() as p:
     tab(pg, 'vehicles'); pg.click('[data-more]'); pg.wait_for_selector('#rj-model')
     ok('REAL: "Start additional research" prefills the form from the selected vehicle', pg.input_value('#rj-model') == 'Q7' and pg.input_value('#rj-make') == 'Audi' and pg.input_value('#rj-yf') == '2016')
     pg.fill('#rj-chassis', '4M'); pg.fill('#rj-ref', '120'); pg.fill('#rj-cx', '40'); pg.click('#rj-go'); pg.wait_for_timeout(300)
-    body = st['posts'][0] if st['posts'] else {}
+    body = (st['posts'][0] if st['posts'] else {}).get('p', {})   # the database function takes ONE json argument named p: an unwrapped body must fail this test
     ok('REAL: start-job calls pi_start_research with the vehicle, category and your inputs (and asked first)', body.get('input', {}).get('model') == 'Q7' and body['input'].get('user') == {'reference_price': 120.0, 'complexity': 40.0} and body.get('category_slug') == 'air-suspension-lowering-links' and len(st['dialogs']) == 1, body)
     ok('REAL: no JavaScript errors', not st['errs'], st['errs']); br.close()
 
