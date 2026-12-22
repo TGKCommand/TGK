@@ -205,7 +205,7 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v1.0.0';
+var PIC_VERSION = 'v1.1.0';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var PROD_REF = 'piamamighqiielfztgic';
 var SB_URL = 'https://' + PROD_REF + '.supabase.co';
@@ -296,7 +296,8 @@ var Q = {
   items: 'pi_project_items?select=project_id,target_type,target_id,role&target_type=eq.vehicle&limit=1000',
   cover: 'pi_research_coverage?select=vehicle_id,topic,outcome,project_id,researched_at&limit=500',
   logs: 'pi_job_log?select=id,job_id,level,message,created_at&order=created_at.desc&limit=300',
-  trusted: 'pi_trusted_domains?select=domain,source_type,note'
+  trusted: 'pi_trusted_domains?select=domain,source_type,note',
+  legacy: 'pi_legacy_records?select=target_id,payload&tool=eq.lowering_link&limit=500'
 };
 async function loadAll() {
   var keys = Object.keys(Q), out = {}, errs = {};
@@ -507,6 +508,30 @@ function vehiclesFiltered() {
     return true;
   });
 }
+/* rod specs carried over from the old Lowering Link Dashboard. Shown as recorded there; never treated as evidence or fitment */
+function legacyFor(vid) { return (S.data.legacy || []).filter(function (r) { return r.payload && (!vid || r.target_id === vid); }); }
+function mm(x) { return x == null || x === '' ? '-' : String(x) + ' mm'; }
+function hasRod(p) { return !!(p.lenF || p.lenR || p.thread); }
+var LEGACY_NOTE = '<div class="pd mu"><b>UNVERIFIED.</b> Carried over from your old Lowering Link Dashboard. These are not confirmed OEM specifications: measure or confirm before manufacturing.</div>';
+/* old-record entries known to be doubtful. Display flag only: the stored record is never changed */
+var LEGACY_REVIEW = { '4G0412019A': 'A parts catalog lists 4G0412019A as a shock absorber, not a height sensor. Check every part number and dimension on this record.' };
+function reviewReasons(p) { var h = String(p.senspn || '').toUpperCase().replace(/[^A-Z0-9,;\/]/g, ''); return Object.keys(LEGACY_REVIEW).filter(function (n) { return h.indexOf(n) >= 0; }).map(function (n) { return LEGACY_REVIEW[n]; }); }
+function legacyTable(recs) {
+  var name = function (r) { var v = vById(r.target_id); return v ? vehLabel(v) : [r.payload.make, r.payload.model, r.payload.chassis].join(' '); };
+  return table(['Vehicle', 'Front rod (unverified)', 'Rear rod (unverified)', 'Thread (unverified)', 'Old source note (not checked)', 'Status'], recs.slice().sort(function (a, b) { return name(a).localeCompare(name(b)); }).map(function (r) {
+    var p = r.payload;
+    return '<tr class="click" data-veh="' + esc(r.target_id) + '"><td>' + esc(name(r)) + '</td><td class="num">' + esc(mm(p.lenF)) + '</td><td class="num">' + esc(mm(p.lenR)) + '</td><td style="white-space:nowrap">' + esc(p.thread || '-') + '</td><td>' + esc(p.dimSource || 'no source recorded') + '</td><td>' + pill('y', 'UNVERIFIED') + (reviewReasons(p).length ? ' ' + pill('r', 'NEEDS REVIEW') : '') + '</td></tr>';
+  }), { empty: 'No rod specs are stored.' });
+}
+function legacyPlate(v) {
+  var mine = legacyFor(v.id);
+  if (mine.length) return mine.map(function (r) {
+    var p = r.payload, why = reviewReasons(p);
+    return plate('Rod specs - UNVERIFIED old dashboard record', LEGACY_NOTE + (why.length ? '<div class="pd">' + box('bad', '<div>' + pill('r', 'NEEDS REVIEW') + ' ' + esc(why.join(' ')) + '</div>') + '</div>' : '') + '<div class="pd">' + kv([['Front rod length (unverified)', mm(p.lenF)], ['Rear rod length (unverified)', mm(p.lenR)], ['Adjustable range (unverified)', p.lenMin || p.lenMax ? mm(p.lenMin) + ' to ' + mm(p.lenMax) : ''], ['Thread (unverified)', p.thread], ['End fitting (unverified)', p.endfitting], ['Rod diameter (unverified)', p.rodDiameterMM ? mm(p.rodDiameterMM) : ''], ['Numbers recorded as sensor parts (unverified)', p.senspn], ['TGK SKU', p.tgksku], ['Old source note (not checked)', p.dimSource || 'no source recorded'], ['Old notes (not checked)', p.notes]]) + '</div>');
+  }).join('');
+  var near = legacyFor('').filter(function (r) { var o = vById(r.target_id); return o && o.make === v.make && o.chassis_code && v.chassis_code && o.chassis_code.indexOf(v.chassis_code) >= 0 && hasRod(r.payload); });
+  return plate('Rod specs - old dashboard record', '<div class="pd mu">No old dashboard record is linked to this exact vehicle entry.' + (near.length ? ' These entries share the make and chassis code. That does not confirm they use the same rod.' : '') + '</div>' + (near.length ? legacyTable(near) : ''));
+}
 function vVehicles() {
   var d = S.data, f = S.filt, list = vehiclesFiltered(), makes = {}; (d.vehicles || []).forEach(function (v) { makes[v.make] = 1; });
   var h = errNotes() + vehBar();
@@ -514,7 +539,11 @@ function vVehicles() {
     '<input type="search" class="in q" id="vq" placeholder="Model, generation, engine" value="' + esc(f.vq) + '"><input type="number" class="in" id="vy" min="1900" max="2100" placeholder="Year" style="flex:0 1 90px" value="' + esc(f.vy) + '"></div>' +
     (!(d.vehicles || []).length ? emptyBox('No vehicles yet.') : list.length ? list.map(function (v) { return '<div class="row click' + (S.sel.veh === v.id ? ' on' : '') + '" data-veh="' + esc(v.id) + '"><div class="t"><b>' + esc(vehLabel(v)) + '</b><span>' + esc([v.generation, v.engine, v.suspension_system].filter(Boolean).join(' - ') || 'no further detail') + '</span></div></div>'; }).join('') : emptyBox('No vehicle matches these filters.'));
   var v = vById(S.sel.veh), right = '';
-  if (!v) right = plate('Vehicle', emptyBox('Select a vehicle on the left (or in the bar above). Choosing "All vehicles" shows every vehicle\'s data in the other tabs.'));
+  if (!v) {
+    var withRod = legacyFor('').filter(function (r) { return hasRod(r.payload); });
+    right = plate('Vehicle', emptyBox('Select a vehicle on the left (or in the bar above). Choosing "All vehicles" shows every vehicle\'s data in the other tabs.')) +
+      plate('Rod specs from your old dashboard - UNVERIFIED', LEGACY_NOTE + legacyTable(withRod), '', withRod.length);
+  }
   else {
     var parts = vparts(v.id), comps = {}; parts.forEach(function (p) { var k = p.component || 'none'; comps[k] = (comps[k] || 0) + 1; });
     var rowf = function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td class="mono">' + esc(p.part && p.part.number) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + applTag(p.applicability) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : '<span class="mu">none</span>') + '</td></tr>'; };
@@ -525,6 +554,7 @@ function vVehicles() {
     right += plate(vehLabel(v), '<div class="pd">' + kv([['Make / model', v.make + ' ' + v.model], ['Generation', v.generation], ['Chassis code', v.chassis_code], ['Years', v.year_from ? v.year_from + ' to ' + (v.year_to || 'present') : ''], ['Engine', v.engine], ['Region', v.region], ['Suspension', v.suspension_system], ['Latest research job', lastJob ? jobTag(lastJob.status) + (pg ? ' ' + pg.completed_steps + '/' + pg.total_steps + ' steps' : '') : 'none', 1]]) +
       '<div class="lb sec">Components found (click to browse them in the Parts Database)</div><div>' + (parts.length ? Object.keys(comps).map(function (k) { return '<button type="button" class="bt sm" data-comp-class="' + k + '">' + esc(COMP_LABEL[k]) + ' x ' + comps[k] + '</button> '; }).join('') : '<span class="mu">No parts found yet.</span>') + '</div>' +
       '<div style="margin-top:12px"><button class="bt p" type="button" data-more="' + esc(v.id) + '">Start additional research for this vehicle</button></div></div>');
+    right += legacyPlate(v);
     var gp = gaps(v);
     right += plate('Missing or incomplete research', gp.length ? gp.map(function (x) { return '<div class="lvl">' + pill(x[0], x[1]) + '<div class="d">' + esc(x[2]) + '</div></div>'; }).join('') : '<div class="pd mu">Nothing is flagged as missing. That does not mean the data is verified: check each part\'s status.</div>', '', gp.length);
     var oem = parts.filter(function (p) { return p.part && p.part.kind === 'oem'; }), aft = parts.filter(function (p) { return p.part && p.part.kind !== 'oem'; });
@@ -586,6 +616,7 @@ function vResearch() {
     '<div class="fld"><label class="lb">Make</label><input class="in" id="rj-make" value="' + esc(pf.make || 'Audi') + '"></div><div class="fld"><label class="lb">Model</label><input class="in" id="rj-model" placeholder="A8" value="' + esc(pf.model || '') + '"></div><div class="fld"><label class="lb">Chassis code</label><input class="in" id="rj-chassis" placeholder="D4" value="' + esc(pf.chassis_code || '') + '"></div>' +
     '<div class="fld"><label class="lb">Year from</label><input class="in" id="rj-yf" type="number" min="1900" max="2100" value="' + esc(pf.year_from || '') + '"></div><div class="fld"><label class="lb">Year to</label><input class="in" id="rj-yt" type="number" min="1900" max="2100" value="' + esc(pf.year_to || '') + '"></div>' +
     '<div class="fld"><label class="lb">Suspension</label><select class="in" id="rj-susp"><option value="air">Air</option></select></div><div class="fld"><label class="lb">Depth</label><select class="in" id="rj-depth"><option value="quick">Quick</option><option value="full" selected>Full</option><option value="deep">Deep</option></select></div></div>' +
+    '<div class="fld"><label class="lb">Known OEM part numbers (optional, comma separated, up to 10)</label><input class="in" id="rj-pn" placeholder="4H0941285G, 3C0907503"></div>' +
     '<div class="lb sec">Your own inputs for scoring (optional; never estimated for you)</div><div class="fr"><div class="fld"><label class="lb">Reference price (USD)</label><input class="in" id="rj-ref" type="number" min="0" step="0.01"></div><div class="fld"><label class="lb">Design complexity (0 to 100)</label><input class="in" id="rj-cx" type="number" min="0" max="100"></div></div>' +
     '<button class="bt p" id="rj-go" type="button">Start research</button> <span class="mu" id="rj-msg"></span>' +
     '<div class="hint">Category: air suspension lowering links. A job uses the research function and web search, so it costs API usage. Results appear below as the steps finish.</div></div>');
@@ -780,6 +811,9 @@ async function startJob() {
   var usr = {}; if (g('rj-ref')) usr.reference_price = Number(g('rj-ref')); if (g('rj-cx')) usr.complexity = Number(g('rj-cx')); if (Object.keys(usr).length) inp.user = usr;
   if (g('rj-yf')) inp.year_from = Number(g('rj-yf')); if (g('rj-yt')) inp.year_to = Number(g('rj-yt'));
   if (S.prefill && S.prefill.id) inp.vehicle_id = S.prefill.id;   // the database uses it only if make, model, chassis and years still match
+  var pns = g('rj-pn').split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (pns.length > 10) { msg.textContent = 'Enter at most 10 part numbers.'; return; }
+  if (pns.length) inp.known_part_numbers = pns;
   if (!inp.make || !inp.model) { msg.textContent = 'Make and model are required.'; return; }
   if (inp.year_from && inp.year_to && inp.year_from > inp.year_to) { msg.textContent = 'Year from is after year to.'; return; }
   var busy = activeJobFor(inp);
