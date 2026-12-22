@@ -77,7 +77,7 @@ with sync_playwright() as p:
         c = {'id': 'cx', 'name': name, 'url': url, 'component': 'link_rod', 'price': price, 'currency': 'USD' if price else None, 'basis': 'full_page', 'ev': {'evidence_type': 'retailer', 'quote': fields['identity']['quote'], 'confidence': 60, 'extracted': {'basis': 'full_page', 'fields': fields}}}
         pg.evaluate("c => { S.data.comps = [c]; compDetail('cx') }", c); pg.wait_for_timeout(150)
         dr = pg.locator('#drawer')
-        if shot: pg.locator('#drawer').screenshot(path=f'{SHOTS}/{shot}.png')
+        if shot: pg.page.set_viewport_size({'width': 1360, 'height': 2200}); pg.wait_for_timeout(150); pg.locator('#drawer').screenshot(path=f'{SHOTS}/{shot}.png')
         return dr.text_content()
     ident = fld('verified', 'TEST DATA Example Cayenne Lowering Links', part_number='EX-100', manufacturer=None, seller='shop.example.com', url='https://shop.example.com/1')
     good = {'identity': ident, 'fitment': fld('verified', 'Fits Porsche Cayenne 958 2011-2017', level='confirmed'), 'price': fld('verified', 'Price $199.00 USD', amount=199, currency='USD', collected_at='2026-12-22T15:00:00Z', url='https://shop.example.com/1')}
@@ -97,6 +97,8 @@ with sync_playwright() as p:
     t = pg.text_content('#view')
     ok('STATUS: marketplace, inaccessible and rejected are told apart', 'retained as unverified lead' in t and 'Page not accessible' in t)
     ok('STATUS: a mismatched part number is listed as rejected', 'does not match it exactly' in t)
-    pg.locator('#view').screenshot(path=f'{SHOTS}/f_status.png')
+    pg.page.set_viewport_size({'width': 1360, 'height': 2600}); pg.wait_for_timeout(200)
+    pg.locator('.cd', has=pg.locator('.ch', has_text='Known part number')).last.screenshot(path=f'{SHOTS}/f_status.png')
+    for i, c in enumerate(pg.locator('.cd', has_text='does not match it exactly').all()[-1:]): c.screenshot(path=f'{SHOTS}/f_partno.png')
     br.close()
 print(f'\n{len(res)} checks, {len(fail)} failed'); sys.exit(1 if fail else 0)
