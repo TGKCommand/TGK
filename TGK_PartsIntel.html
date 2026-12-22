@@ -366,7 +366,8 @@ function domOf(c) { return (c.src && c.src.domain) || (String(c.url || '').match
 var MARKET_RE = /(^|\.)(amazon|ebay|aliexpress|alibaba|temu|etsy|walmart|mercadolibre|mercadolivre|allegro|otomoto)\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/i;
 function isMarket(u) { return MARKET_RE.test(String(u || '').toLowerCase().replace(/^https?:\/\//, '').split(/[\/?#]/)[0]); }
 function marketBox(u) { return isMarket(u) ? box('warn', '<div><b>Unverified lead: marketplace listing.</b> It is not evidence of an OEM specification, component type, fitment or price. The link is kept for research.</div>') : ''; }
-function verifiedPrice(c) { return !isMarket(c.url || domOf(c)) && c.price != null && c.basis === 'full_page' && !!c.ev && ['ai_summary', 'platform_inference', 'manual_note'].indexOf(c.ev.evidence_type) < 0; }
+function fieldsOf(c) { return (c.ev && c.ev.extracted && c.ev.extracted.fields) || null; }
+function verifiedPrice(c) { var f = fieldsOf(c); return !!f && !!f.price && f.price.status === 'verified' && !isMarket(c.url || domOf(c)) && c.price != null && c.basis === 'full_page' && !!c.ev && ['ai_summary', 'platform_inference', 'manual_note'].indexOf(c.ev.evidence_type) < 0; }
 function compsFor(vid) { var ids = {}; (S.data.capps || []).forEach(function (a) { if (!vid || a.vehicle_id === vid) ids[a.competitor_product_id] = 1; }); return (S.data.comps || []).filter(function (c) { return ids[c.id]; }); }
 function xrefsFor(vid) { var pn = {}; vparts(vid).forEach(function (p) { if (p.part) pn[p.part.id] = 1; }); return (S.data.xrefs || []).filter(function (r) { return r.l && r.r && (pn[r.l.id] || pn[r.r.id]); }); }
 function evCount(rid) { return (S.data.xev || []).filter(function (e) { return e.crossref_id === rid && e.stance === 'supports'; }).length; }
@@ -459,12 +460,25 @@ function catalogDetail(pnid) {
   h += sec('Research history') + table(['Project', 'Status', 'Evidence retrieved'], Object.keys(pids).map(function (id) { var p = (S.data.projects || []).filter(function (x) { return x.id === id; })[0]; return '<tr><td>' + esc(p ? p.title : id) + '</td><td>' + (p ? jobTag(p.status) : '') + '</td><td>' + esc(when(pids[id])) + '</td></tr>'; }), { empty: 'No research project is linked to this part.' });
   openDrawer(pn.number, h);
 }
+/* Identity, fitment and price each have their own quotation and result; one never establishes another. */
+function fieldBlocks(c) {
+  var f = fieldsOf(c);
+  if (!f) return box('warn', '<div>Recorded before identity, fitment and price were checked separately. Nothing here counts as a verified price until it is researched again.</div>');
+  var market = isMarket(c.url || domOf(c));
+  return [['identity', 'Product identity'], ['fitment', 'Vehicle fitment'], ['price', 'Price']].map(function (k) {
+    var x = f[k[0]] || {}, ok = x.status === 'verified' && !market;
+    var label = market ? 'Unverified lead' : x.status === 'verified' ? 'Supported' : x.status === 'rejected' ? 'Rejected' : 'Not reported';
+    var why = market && x.quote ? 'Page accessible - marketplace source, retained as unverified lead.' : x.reason;
+    var rows = k[0] === 'identity' ? [['Part number', x.part_number], ['Manufacturer', x.manufacturer], ['Seller', x.seller]] : k[0] === 'fitment' ? [['Fit for target vehicle', ok && x.level ? applTag(x.level) : '', 1]] : [['Price', ok ? x.amount + ' ' + x.currency : ''], ['Collected', ok ? when(x.collected_at) : ''], ['Source', link(x.url), 1]];
+    return sec(k[1]) + '<div>' + pill(ok ? 'g' : x.status === 'rejected' ? 'r' : 'y', label) + (why ? ' <span class="mu">' + esc(why) + '</span>' : '') + '</div>' + (x.quote ? '<div class="note">' + esc(x.quote) + '</div>' : '') + kv(rows);
+  }).join('');
+}
 function compDetail(id) {
   var c = (S.data.comps || []).filter(function (x) { return x.id === id; })[0]; if (!c) return;
   var fit = (S.data.capps || []).filter(function (a) { return a.competitor_product_id === c.id; }).map(function (a) { return vehLabel(vById(a.vehicle_id)); });
   var h = (c.component !== 'link_rod' ? box('warn', '<div><b>' + (c.component ? 'Not counted as a competitor lowering link.' : 'Not classified.') + '</b> Only verified lowering links count toward competition and pricing.</div>') : '');
   h += kv([['Brand', c.mfr && c.mfr.name], ['Product name', c.name], ['Part number', c.part_number], ['Component type', compTag(c.component), 1], ['Price', c.price != null ? c.price + ' ' + (c.currency || '') : 'none recorded'], ['Price observed', when(c.price_observed_at)], ['Price verified on page', verifiedPrice(c) ? 'yes' : 'no'], ['Fit evidence', applTag(c.applicability), 1], ['Linked to vehicles', fit.join(', ') || 'none'], ['Evidence basis', basisTag(c.basis), 1], ['Seller\'s claimed fitment', c.claimed_fitment], ['Dimensions', c.dimensions && Object.keys(c.dimensions).length ? JSON.stringify(c.dimensions) : ''], ['Adjustability', c.adjustability], ['Product page', link(c.url), 1]]);
-  h += sec('Evidence') + evDetail(c.ev);
+  h += fieldBlocks(c) + sec('Evidence record') + evDetail(c.ev);
   openDrawer(c.name || 'Competitor product', h);
 }
 function xrefDetail(id) { S.sel.xpair = id; var r = (S.data.xrefs || []).filter(function (x) { return x.id === id; })[0]; if (r) { S.sel.xpart = r.l.id; S.sel.xcand = r.r.id; S.view = 'xref'; closeDrawer(); render(); } }

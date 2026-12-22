@@ -66,7 +66,37 @@ with sync_playwright() as p:
     ok('MARKET: an older Amazon note shows as an unverified lead', 'Unverified lead' in row and 'Independent catalog' not in row, row)
     ok('MARKET: its applications and dimensions are not shown as facts', 'Compatible with auto cars' not in row and 'length_mm' not in row, row)
     ok('MARKET: the link and quote are kept', 'PALPAL-OE' in row and pg.locator('a[href="https://www.amazon.com/dp/B0X"]').count() > 0)
-    ok('MARKET: a priced marketplace listing is never a verified price', pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://www.amazon.com/dp/1',ev:{evidence_type:'retailer'}})") is False and pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://shop.example.com/1',ev:{evidence_type:'retailer'}})") is True)
+    ok('MARKET: a priced marketplace listing is never a verified price', pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://www.amazon.com/dp/1',ev:{evidence_type:'retailer'}})") is False and pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://shop.example.com/1',ev:{evidence_type:'retailer',extracted:{fields:{price:{status:'verified'}}}}})") is True)
+    ok('FIELDS: a price recorded before the separate checks is not verified', pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://shop.example.com/1',ev:{evidence_type:'retailer'}})") is False)
     pg.locator('.cd', has=pg.locator('.ch', has_text='Known part number')).last.screenshot(path=f'{SHOTS}/q_market.png')
     ok('MARKET: no script errors', not st['errs'], st['errs']); br.close()
+with sync_playwright() as p:
+    d, v = fixtures(); br, pg, st = open_app(p, d)
+    def fld(status, quote, reason=None, **kw): return dict(status=status, quote=quote, reason=reason, **kw)
+    def show(url, fields, name, price=None, shot=None):
+        c = {'id': 'cx', 'name': name, 'url': url, 'component': 'link_rod', 'price': price, 'currency': 'USD' if price else None, 'basis': 'full_page', 'ev': {'evidence_type': 'retailer', 'quote': fields['identity']['quote'], 'confidence': 60, 'extracted': {'basis': 'full_page', 'fields': fields}}}
+        pg.evaluate("c => { S.data.comps = [c]; compDetail('cx') }", c); pg.wait_for_timeout(150)
+        dr = pg.locator('#drawer')
+        if shot: pg.locator('#drawer').screenshot(path=f'{SHOTS}/{shot}.png')
+        return dr.text_content()
+    ident = fld('verified', 'TEST DATA Example Cayenne Lowering Links', part_number='EX-100', manufacturer=None, seller='shop.example.com', url='https://shop.example.com/1')
+    good = {'identity': ident, 'fitment': fld('verified', 'Fits Porsche Cayenne 958 2011-2017', level='confirmed'), 'price': fld('verified', 'Price $199.00 USD', amount=199, currency='USD', collected_at='2026-12-22T15:00:00Z', url='https://shop.example.com/1')}
+    t = show('https://shop.example.com/1', good, 'TEST DATA Example Cayenne Lowering Links', 199, 'f_supported')
+    ok('FIELDS: identity, fitment and price each show their own quotation', 'Vehicle fitment' in t and 'Fits Porsche Cayenne 958' in t and '199 USD' in t)
+    bad = dict(good, fitment=fld('rejected', 'Fits every Porsche', 'a piece of the quote is not on the page', level=None))
+    t = show('https://shop.example.com/1', bad, 'TEST DATA Example Cayenne Lowering Links', 199, 'f_fit_rejected')
+    ok('FIELDS: a rejected fitment claim says why', 'Rejected' in t and 'not on the page' in t)
+    t = show('https://www.ebay.com/itm/1', good, 'TEST DATA marketplace listing', 20, 'f_market')
+    ok('FIELDS: a marketplace listing is a lead, with the accurate message', 'Page accessible - marketplace source, retained as unverified lead.' in t and 'Supported' not in t)
+    ok('FIELDS: no script errors', not st['errs'], st['errs']); br.close()
+    d, v = fixtures()
+    s = [x for x in d['steps'] if x['id'] == 's-look'][0]
+    s['output']['not_established'] = ['Nothing below is confirmed: these are leads only.', 'Page accessible - marketplace source, retained as unverified lead (1).', 'Page not accessible (1).']
+    d['steps'].insert(1, {'id': 's-comp', 'job_id': s['job_id'], 'seq': 2, 'kind': 'competitor_search', 'status': 'completed', 'outcome': 'completed', 'output': {'rejected': ['TEST DATA'], 'rejected_detail': [{'reason': 'part number EX-100B is missing from the product quotation or does not match it exactly', 'source_url': 'https://shop.example.com/1', 'part_number': 'EX-100B', 'name': 'TEST DATA links', 'quote': 'TEST DATA Example Cayenne Lowering Links EX-100A'}]}})
+    br, pg, st = open_app(p, d); tab(pg, 'research'); pg.evaluate("S.sel.veh=''; S.sel.job='11111111-0000-0000-0000-00000000000a'; render()"); pg.wait_for_timeout(150)
+    t = pg.text_content('#view')
+    ok('STATUS: marketplace, inaccessible and rejected are told apart', 'retained as unverified lead' in t and 'Page not accessible' in t)
+    ok('STATUS: a mismatched part number is listed as rejected', 'does not match it exactly' in t)
+    pg.locator('#view').screenshot(path=f'{SHOTS}/f_status.png')
+    br.close()
 print(f'\n{len(res)} checks, {len(fail)} failed'); sys.exit(1 if fail else 0)
