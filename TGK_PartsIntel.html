@@ -301,7 +301,9 @@ var Q = {
   meas: 'pi_rod_measurements?select=*&order=seq&limit=5000',
   disputes: 'pi_competitor_disputes?select=*&limit=500',
   reviews: 'pi_competitor_reviews?select=*&limit=500',
-  fixes: 'pi_evidence?select=id,claim,extracted,retrieved_at&evidence_type=eq.manual_note&extracted-%3E%3Ecorrection_of=not.is.null&limit=500'
+  fixes: 'pi_evidence?select=id,claim,extracted,retrieved_at&evidence_type=eq.manual_note&extracted-%3E%3Ecorrection_of=not.is.null&limit=500',
+  holds: 'pi_competitor_holds?select=id,matched_competitor_id,match_reason,payload,created_at&limit=500',
+  holdDecisions: 'pi_competitor_hold_decisions?select=hold_id,decision&limit=500'
 };
 async function loadAll() {
   var keys = Object.keys(Q), out = {}, errs = {};
@@ -309,7 +311,7 @@ async function loadAll() {
   /* a database without the measurement table yet: the measurement controls stay hidden, nothing else changes */
   S.measOn = !errs.meas; if (errs.meas && /pi_rod_measurements/.test(errs.meas)) delete errs.meas;
   /* a database without the dispute tables yet: no dispute is shown and no error */
-  ['disputes', 'reviews'].forEach(function (k) { if (errs[k] && /pi_competitor_(disputes|reviews)/.test(errs[k])) delete errs[k]; });
+  ['disputes', 'reviews', 'holds', 'holdDecisions'].forEach(function (k) { if (errs[k] && /pi_competitor_(disputes|reviews|holds|hold_decisions)/.test(errs[k])) delete errs[k]; });
   S.data = out; S.errs = errs; S.loaded = true;
   if (S.sel.veh === null && (out.vehicles || []).length) S.sel.veh = out.vehicles[0].id;
   try { S.admin = (await rpc('pi_is_admin')) === true; } catch (e) { S.admin = false; }
@@ -377,6 +379,9 @@ function openDispute(c) { return (S.data.disputes || []).filter(function (d) { r
 /* a withdrawn price stays withdrawn even after a later review lifts the dispute */
 function withdrawnFor(evId) { return (S.data.disputes || []).filter(function (d) { return d.reason === 'price_other_product' && d.historical_evidence_id === evId; })[0]; }
 function fixesFor(evId) { return (S.data.fixes || []).filter(function (n) { var p = n.extracted && n.extracted.previous; return p && p.evidence_id === evId; }); }
+/* notes belong to the product (correction_of), whatever evidence the record points at today */
+function otherFixes(c) { return (S.data.fixes || []).filter(function (n) { var x = n.extracted || {}; return x.correction_of === c.id && !(c.ev && x.previous && x.previous.evidence_id === c.ev.id); }); }
+function heldFor(c) { return (S.data.holds || []).filter(function (h) { return h.matched_competitor_id === c.id && !(S.data.holdDecisions || []).some(function (d) { return d.hold_id === h.id; }); }); }
 function verifiedPrice(c) { if (openDispute(c) || (c.ev && withdrawnFor(c.ev.id))) return false; var f = fieldsOf(c); return !!f && !!f.price && f.price.status === 'verified' && !isMarket(c.url || domOf(c)) && c.price != null && c.basis === 'full_page' && !!c.ev && ['ai_summary', 'platform_inference', 'manual_note'].indexOf(c.ev.evidence_type) < 0; }
 function compsFor(vid) { var ids = {}; (S.data.capps || []).forEach(function (a) { if (!vid || a.vehicle_id === vid) ids[a.competitor_product_id] = 1; }); return (S.data.comps || []).filter(function (c) { return ids[c.id]; }); }
 function xrefsFor(vid) { var pn = {}; vparts(vid).forEach(function (p) { if (p.part) pn[p.part.id] = 1; }); return (S.data.xrefs || []).filter(function (r) { return r.l && r.r && (pn[r.l.id] || pn[r.r.id]); }); }
@@ -502,7 +507,8 @@ function compDetail(id) {
   var dp = openDispute(c);
   if (dp) h = box('bad', '<div><b>MANUALLY DISPUTED</b><br>' + (dp.reason === 'price_other_product' ? 'An earlier price and classification were withdrawn.' : esc(dp.detail || '')) + ' Research cannot change this record. Reclassifying it needs newer evidence from a different site and an administrator\'s review.</div>') + h;
   h += sec('Current record') + kv([['Brand', c.mfr && c.mfr.name], ['Product name', c.name], ['Part number', c.part_number], ['Component type', compTag(c.component), 1], ['Price', c.price != null ? c.price + ' ' + (c.currency || '') : 'none recorded'], ['Price observed', when(c.price_observed_at)], ['Price verified on page', verifiedPrice(c) ? 'yes' : 'no'], ['Fit evidence', applTag(c.applicability), 1], ['Linked to vehicles', fit.join(', ') || 'none'], ['Evidence basis', basisTag(c.basis), 1], ['Seller\'s claimed fitment', c.claimed_fitment], ['Dimensions', c.dimensions && Object.keys(c.dimensions).length ? JSON.stringify(c.dimensions) : ''], ['Adjustability', c.adjustability], ['Product page', link(c.url), 1]]);
-  h += (dp || (c.ev && withdrawnFor(c.ev.id)) ? '' : fieldBlocks(c)) + sec('Evidence record') + evDetail(c.ev);
+  h += (dp || (c.ev && withdrawnFor(c.ev.id)) ? '' : fieldBlocks(c)) + (otherFixes(c).length ? sec('Corrections to this product') + otherFixes(c).map(fixNote).join('') : '') + sec('Evidence record') + evDetail(c.ev);
+  if (heldFor(c).length) h += sec('Listings held for review (not saved as products)') + table(['Listing', 'Address', 'Why held'], heldFor(c).map(function (x) { return '<tr><td>' + esc(x.payload && x.payload.name) + '</td><td>' + link(x.payload && x.payload.url) + '</td><td>' + esc(x.match_reason) + '</td></tr>'; }));
   openDrawer(c.name || 'Competitor product', h);
 }
 function xrefDetail(id) { S.sel.xpair = id; var r = (S.data.xrefs || []).filter(function (x) { return x.id === id; })[0]; if (r) { S.sel.xpart = r.l.id; S.sel.xcand = r.r.id; S.view = 'xref'; closeDrawer(); render(); } }
@@ -912,7 +918,7 @@ function updatePoll() {
 }
 function stopPoll() { if (S.poll) { clearInterval(S.poll); S.poll = null; } }
 async function refreshLive() {
-  try { var k = ['projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'capps', 'items', 'cover', 'opps', 'oppv', 'xrefs', 'xev', 'xevd', 'pnums', 'specs', 'vehicles', 'disputes', 'reviews', 'fixes']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
+  try { var k = ['projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'capps', 'items', 'cover', 'opps', 'oppv', 'xrefs', 'xev', 'xevd', 'pnums', 'specs', 'vehicles', 'disputes', 'reviews', 'fixes', 'holds', 'holdDecisions']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
 }
 async function boot() {
   renderShell();

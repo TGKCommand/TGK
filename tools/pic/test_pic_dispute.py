@@ -43,6 +43,11 @@ with sync_playwright() as p:
     ok('PAGE: no script errors', not st['errs'], st['errs']); ok('PAGE: nothing was written', not st.get('writes') and not st['posts'], st.get('writes')); br.close()
     d = fixtures(reviews=[{'dispute_id': J['disputes'][0]['id']}]); br, pg, st = open_app(p, d); t = drawer(pg, A)
     ok('AFTER REVIEW: the price stays withdrawn, the dispute banner goes', LABEL in t and 'MANUALLY DISPUTED' not in t); br.close()
+    d = fixtures(); d['comps'][-1]['ev']['id'] = 'ev-newer'
+    d['holds'] = [{'id': 'h1', 'matched_competitor_id': B, 'match_reason': 'known part number', 'payload': {'name': 'TEST reseller copy', 'url': 'https://reseller.example/x'}}]
+    br, pg, st = open_app(p, d); t = drawer(pg, B)
+    ok('NEW EVIDENCE: the correction note stays with the product', 'Corrections to this product' in t and 'CORRECTION: fit narrowed' in t, t[:400])
+    ok('HELD: the listing is shown with its reason', 'held for review' in t and 'TEST reseller copy' in t and 'known part number' in t); br.close()
     d = fixtures(disputes=[], fixes=[]); br, pg, st = open_app(p, d); t = drawer(pg, B)
     ok('NO TABLES/NOTES: the screen works as before', 'Correction note' not in t and '69.98' in t and not st['errs'], st['errs']); br.close()
 print(f'{len(res)} checks, {len(fail)} failed'); sys.exit(1 if fail else 0)
