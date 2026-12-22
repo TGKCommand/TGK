@@ -205,7 +205,7 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v1.1.2';
+var PIC_VERSION = 'v1.2.0';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var PROD_REF = 'piamamighqiielfztgic';
 var SB_URL = 'https://' + PROD_REF + '.supabase.co';
@@ -283,7 +283,7 @@ var Q = {
   pnums: 'pi_part_numbers?select=id,number,kind,description,lifecycle,mfr:pi_manufacturers(name)&order=number&limit=2000',
   xevd: 'pi_crossref_evidence?select=crossref_id,stance,ev:pi_evidence(id,project_id,evidence_type,claim,quote,confidence,extracted,retrieved_at,src:pi_sources(url,title,domain,source_type,http_status))&limit=1000',
   oppv: 'pi_opportunity_vehicles?select=opportunity_id,vehicle_id&limit=1000',
-  specs: 'pi_component_specs?select=id,part_number_id,spec_key,value_text,value_num,unit,evidence_id&limit=1000',
+  specs: 'pi_component_specs?select=id,part_number_id,spec_key,value_text,value_num,unit,evidence_id,ev:pi_evidence(evidence_type,extracted)&limit=1000',
   xrefs: 'pi_crossrefs?select=id,relation,confidence,status,notes,created_at,l:pi_part_numbers!pi_crossrefs_left_part_id_fkey(id,number,kind,description),r:pi_part_numbers!pi_crossrefs_right_part_id_fkey(id,number,kind,description)&order=created_at.desc&limit=500',
   xev: 'pi_crossref_evidence?select=crossref_id,evidence_id,stance&limit=1000',
   comps: 'pi_competitor_products?select=*,mfr:pi_manufacturers(name),src:pi_sources(url,title,domain,source_type),ev:pi_evidence(id,project_id,evidence_type,claim,quote,confidence,extracted,retrieved_at,src:pi_sources(url,title,domain,source_type,http_status))&order=created_at.desc&limit=500',
@@ -297,11 +297,14 @@ var Q = {
   cover: 'pi_research_coverage?select=vehicle_id,topic,outcome,project_id,researched_at&limit=500',
   logs: 'pi_job_log?select=id,job_id,level,message,created_at&order=created_at.desc&limit=300',
   trusted: 'pi_trusted_domains?select=domain,source_type,note',
-  legacy: 'pi_legacy_records?select=target_id,payload&tool=eq.lowering_link&limit=500'
+  legacy: 'pi_legacy_records?select=id,target_id,payload&tool=eq.lowering_link&limit=500',
+  meas: 'pi_rod_measurements?select=*&order=seq&limit=5000'
 };
 async function loadAll() {
   var keys = Object.keys(Q), out = {}, errs = {};
   await Promise.all(keys.map(function (k) { return api(Q[k]).then(function (v) { out[k] = v || []; }, function (e) { errs[k] = e.message; out[k] = []; }); }));
+  /* a database without the measurement table yet: the measurement controls stay hidden, nothing else changes */
+  S.measOn = !errs.meas; if (errs.meas && /pi_rod_measurements/.test(errs.meas)) delete errs.meas;
   S.data = out; S.errs = errs; S.loaded = true;
   if (S.sel.veh === null && (out.vehicles || []).length) S.sel.veh = out.vehicles[0].id;
   try { S.admin = (await rpc('pi_is_admin')) === true; } catch (e) { S.admin = false; }
@@ -520,18 +523,81 @@ function hasRod(p) { return !!(p.lenF || p.lenR || p.thread); }
 var LEGACY_NOTE = '<div class="pd mu"><b>UNVERIFIED.</b> Carried over from your old Lowering Link Dashboard. These are not confirmed OEM specifications: measure or confirm before manufacturing.</div>';
 /* old records that list a doubtful number get the same warning as the part itself (PART_REVIEW) */
 function reviewReasons(p) { return String(p.senspn || '').split(/[,;\/]+/).map(partReview).filter(function (w, i, all) { return w && all.indexOf(w) === i; }); }
+/* measurement history: newest entry per dimension is its state. The imported record itself is never edited, and a measurement is not a verification */
+var MEAS_FIELDS = [['length_front_mm', 'Front rod length', 'lenF', 'length_mm'], ['length_rear_mm', 'Rear rod length', 'lenR', 'length_mm'], ['thread', 'Thread', 'thread', 'thread'], ['rod_diameter_mm', 'Rod diameter', 'rodDiameterMM', 'rod_diameter_mm']];
+function measFor(rid, field) { return (S.data.meas || []).filter(function (m) { return m.record_id === rid && (!field || m.field === field); }).sort(function (a, b) { return a.seq - b.seq; }); }
+function measState(rid, field) { var h = measFor(rid, field); return h.length ? h[h.length - 1] : null; }
+function measTag(m) { return !m ? pill('y', 'UNVERIFIED') : m.event === 'measured' ? pill('t', 'MEASURED') : pill('x', 'AWAITING MEASUREMENT'); }
+function recordTags(r) {
+  var st = MEAS_FIELDS.map(function (f) { return measState(r.id, f[0]); }).filter(Boolean);
+  var done = st.filter(function (m) { return m.event === 'measured'; }).length, wait = st.length - done;
+  return pill('y', 'UNVERIFIED') + (done ? ' ' + pill('t', done + ' MEASURED') : '') + (wait ? ' ' + pill('x', wait + ' AWAITING') : '') + (reviewReasons(r.payload).length ? ' ' + pill('r', 'NEEDS REVIEW') : '');
+}
+function partKey(n) { return String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+/* only values read on an official manufacturer or OEM page, for the numbers this old record lists */
+function documented(p, key) {
+  var nums = String(p.senspn || '').split(/[,;\/]+/).map(partKey).filter(Boolean), ids = {};
+  (S.data.pnums || []).forEach(function (n) { if (nums.indexOf(partKey(n.number)) >= 0) ids[n.id] = n.number; });
+  return (S.data.specs || []).filter(function (x) { return ids[x.part_number_id] && x.spec_key === key && x.ev && /^(manufacturer|oem_doc)$/.test(x.ev.evidence_type) && x.ev.extracted && x.ev.extracted.mode === 'quote_verified'; })
+    .map(function (x) { return (x.value_num != null ? x.value_num + (x.unit ? ' ' + x.unit : '') : x.value_text) + ' (' + ids[x.part_number_id] + ')'; });
+}
+function measValue(m) { return m.value_num != null ? mm(Number(m.value_num)) : (m.value_text || ''); }
+function measurePlate(r) {
+  if (!S.measOn || !r.id) return '';
+  var p = r.payload;
+  var rows = MEAS_FIELDS.map(function (f) {
+    var old = p[f[2]], m = measState(r.id, f[0]), doc = documented(p, f[3]);
+    var lastDone = measFor(r.id, f[0]).filter(function (x) { return x.event === 'measured'; }).pop();
+    var diff = lastDone && lastDone.value_num != null && old !== '' && old != null && !isNaN(Number(old)) ? (Math.round((Number(lastDone.value_num) - Number(old)) * 100) / 100) : null;
+    return '<tr><td>' + esc(f[1]) + '</td><td class="num">' + esc(f[0] === 'thread' ? (old || '-') : mm(old)) + '</td><td>' + (doc.length ? esc(doc.join(', ')) : '<span class="mu">none documented</span>') + '</td><td>' +
+      (lastDone ? '<b>' + esc(measValue(lastDone)) + '</b><div class="mu sm">' + esc(lastDone.measured_by + ', ' + lastDone.measured_on) + '</div>' : '<span class="mu">-</span>') + '</td><td class="num">' + (diff == null ? '-' : (diff > 0 ? '+' : '') + diff + ' mm') + '</td><td>' + measTag(m) + '</td></tr>';
+  });
+  var h = measFor(r.id).slice().reverse();
+  var label = {}; MEAS_FIELDS.forEach(function (f) { label[f[0]] = f[1]; });
+  var id = esc(r.id);
+  var form = !S.admin ? '<div class="pd mu">Only an administrator can add entries.</div>' : '<div class="pd"><div class="fr">' +
+    '<div class="fld"><label class="lb">Dimension</label><select class="in" id="ms-field-' + id + '">' + MEAS_FIELDS.map(function (f) { return '<option value="' + f[0] + '">' + f[1] + '</option>'; }).join('') + '</select></div>' +
+    '<div class="fld"><label class="lb">Measured value (mm, or thread size)</label><input class="in" id="ms-value-' + id + '"></div>' +
+    '<div class="fld"><label class="lb">Measured by</label><input class="in" id="ms-by-' + id + '" maxlength="80"></div>' +
+    '<div class="fld"><label class="lb">Date measured</label><input class="in" type="date" id="ms-on-' + id + '" max="' + today() + '" value="' + today() + '"></div>' +
+    '<div class="fld"><label class="lb">Method / note (optional)</label><input class="in" id="ms-how-' + id + '" maxlength="200" placeholder="Calipers, eye centre to eye centre"></div></div>' +
+    '<button class="bt p" type="button" data-measure="' + id + '">Save measurement</button> <button class="bt" type="button" data-await="' + id + '">Mark as awaiting measurement</button> <span class="mu" id="ms-msg-' + id + '"></span>' +
+    '<div class="hint">Entries are added to the history and cannot be edited or deleted. To correct one, save a new measurement.</div></div>';
+  return plate('Measurements', table(['Dimension', 'Old record (unverified)', 'Documented OEM', 'Latest measured', 'Measured minus old', 'Status'], rows) + form +
+    table(['Entered', 'Dimension', 'Entry', 'Value', 'Measured by', 'Measured on', 'Note'], h.map(function (m) {
+      return '<tr><td class="nw">' + esc(when(m.created_at)) + '</td><td>' + esc(label[m.field]) + '</td><td>' + (m.event === 'measured' ? 'Measurement' : 'Marked awaiting') + '</td><td>' + esc(measValue(m)) + '</td><td>' + esc(m.measured_by) + '</td><td>' + esc(m.measured_on) + '</td><td>' + esc(m.method) + '</td></tr>';
+    }), { empty: 'No measurement history yet.' }), '', h.length);
+}
+function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+async function saveMeasurement(rid, awaiting) {
+  var v = function (k) { var el = $('ms-' + k + '-' + rid); return el ? el.value.trim() : ''; };
+  var msg = $('ms-msg-' + rid), field = v('field');
+  var row = { record_id: rid, field: field, event: awaiting ? 'awaiting' : 'measured' };
+  if (!awaiting) {
+    var raw = v('value'), by = v('by'), on = v('on');
+    if (!raw || !by || !on) { msg.textContent = 'Enter the value, who measured it and the date.'; return; }
+    if (field === 'thread') row.value_text = raw;
+    else { var n = Number(raw.replace(/\s*mm$/i, '')); if (!isFinite(n) || n <= 0 || n >= 2000) { msg.textContent = 'Enter a length in millimetres, for example 96.5'; return; } row.value_num = n; }
+    row.measured_by = by; row.measured_on = on; if (v('how')) row.method = v('how');
+  }
+  if (S.saving) return;
+  S.saving = true; msg.textContent = 'Saving...';
+  try { await api('pi_rod_measurements', { method: 'POST', body: row, headers: { Prefer: 'return=minimal' } }); S.data.meas = await api(Q.meas); toast('Saved', 'ok'); render(); }
+  catch (e) { msg.textContent = 'Could not save: ' + e.message; toast('Could not save', 'bad'); }
+  finally { S.saving = false; }
+}
 function legacyTable(recs) {
   var name = function (r) { var v = vById(r.target_id); return v ? vehLabel(v) : [r.payload.make, r.payload.model, r.payload.chassis].join(' '); };
   return table(['Vehicle', 'Front rod (unverified)', 'Rear rod (unverified)', 'Thread (unverified)', 'Old source note (not checked)', 'Status'], recs.slice().sort(function (a, b) { return name(a).localeCompare(name(b)); }).map(function (r) {
     var p = r.payload;
-    return '<tr class="click" data-veh="' + esc(r.target_id) + '"><td>' + esc(name(r)) + '</td><td class="num">' + esc(mm(p.lenF)) + '</td><td class="num">' + esc(mm(p.lenR)) + '</td><td style="white-space:nowrap">' + esc(p.thread || '-') + '</td><td>' + esc(p.dimSource || 'no source recorded') + '</td><td>' + pill('y', 'UNVERIFIED') + (reviewReasons(p).length ? ' ' + pill('r', 'NEEDS REVIEW') : '') + '</td></tr>';
+    return '<tr class="click" data-veh="' + esc(r.target_id) + '"><td>' + esc(name(r)) + '</td><td class="num">' + esc(mm(p.lenF)) + '</td><td class="num">' + esc(mm(p.lenR)) + '</td><td style="white-space:nowrap">' + esc(p.thread || '-') + '</td><td>' + esc(p.dimSource || 'no source recorded') + '</td><td>' + recordTags(r) + '</td></tr>';
   }), { empty: 'No rod specs are stored.' });
 }
 function legacyPlate(v) {
   var mine = legacyFor(v.id);
   if (mine.length) return mine.map(function (r) {
     var p = r.payload, why = reviewReasons(p);
-    return plate('Rod specs - UNVERIFIED old dashboard record', LEGACY_NOTE + (why.length ? '<div class="pd">' + box('bad', '<div>' + pill('r', 'NEEDS REVIEW') + ' ' + esc(why.join(' ')) + '</div>') + '</div>' : '') + '<div class="pd">' + kv([['Front rod length (unverified)', mm(p.lenF)], ['Rear rod length (unverified)', mm(p.lenR)], ['Adjustable range (unverified)', p.lenMin || p.lenMax ? mm(p.lenMin) + ' to ' + mm(p.lenMax) : ''], ['Thread (unverified)', p.thread], ['End fitting (unverified)', p.endfitting], ['Rod diameter (unverified)', p.rodDiameterMM ? mm(p.rodDiameterMM) : ''], ['Numbers recorded as sensor parts (unverified)', p.senspn], ['TGK SKU', p.tgksku], ['Old source note (not checked)', p.dimSource || 'no source recorded'], ['Old notes (not checked)', p.notes]]) + '</div>');
+    return plate('Rod specs - UNVERIFIED old dashboard record', LEGACY_NOTE + (why.length ? '<div class="pd">' + box('bad', '<div>' + pill('r', 'NEEDS REVIEW') + ' ' + esc(why.join(' ')) + '</div>') + '</div>' : '') + '<div class="pd">' + kv([['Front rod length (unverified)', mm(p.lenF)], ['Rear rod length (unverified)', mm(p.lenR)], ['Adjustable range (unverified)', p.lenMin || p.lenMax ? mm(p.lenMin) + ' to ' + mm(p.lenMax) : ''], ['Thread (unverified)', p.thread], ['End fitting (unverified)', p.endfitting], ['Rod diameter (unverified)', p.rodDiameterMM ? mm(p.rodDiameterMM) : ''], ['Numbers recorded as sensor parts (unverified)', p.senspn], ['TGK SKU', p.tgksku], ['Old source note (not checked)', p.dimSource || 'no source recorded'], ['Old notes (not checked)', p.notes]]) + '</div>') + measurePlate(r);
   }).join('');
   var near = legacyFor('').filter(function (r) { var o = vById(r.target_id); return o && o.make === v.make && o.chassis_code && v.chassis_code && o.chassis_code.indexOf(v.chassis_code) >= 0 && hasRod(r.payload); });
   return plate('Rod specs - old dashboard record', '<div class="pd mu">No old dashboard record is linked to this exact vehicle entry.' + (near.length ? ' These entries share the make and chassis code. That does not confirm they use the same rod.' : '') + '</div>' + (near.length ? legacyTable(near) : ''));
@@ -638,11 +704,22 @@ function showOut(o) {
   if (!o || typeof o !== 'object') return '';
   return Object.keys(o).map(function (k) { var v = o[k]; if (Array.isArray(v) && v.length && typeof v[0] === 'string') return '<div><b>' + esc(k) + '</b><ul class="ul">' + v.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>'; if (v && typeof v === 'object') return '<div><b>' + esc(k) + '</b><pre>' + esc(JSON.stringify(v, null, 1)) + '</pre></div>'; return '<div><b>' + esc(k) + '</b>: ' + esc(v) + '</div>'; }).join('');
 }
+var TIER = { official_oem: ['g', 'Official OEM'], authorized_distributor: ['t', 'Authorized distributor'], independent_catalog: ['x', 'Independent catalog'], aftermarket_maker: ['x', 'Aftermarket maker'], search_lead: ['y', 'Unverified lead'] };
+function lookupPlate(o) {
+  var miss = (o.not_established || []).length ? '<div class="pd">' + box('bad', '<div><b>Not established</b><br>' + o.not_established.map(esc).join('<br>') + '</div>') + '</div>' : '';
+  return plate('Known part number ' + o.number, '<div class="pd mu">Research notes only. Nothing here changes a part, its classification, fitment or confidence. Searched as: ' + esc((o.searched_as || []).join(', ')) + '</div>' + reviewBox(o.number) + miss +
+    table(['Source', 'Type', 'Called', 'Stated on the page', 'Exact quote'], (o.lookup || []).map(function (f) {
+      var t = TIER[f.tier] || ['x', f.tier];
+      var facts = [].concat((f.applications || []).length ? ['Fits: ' + f.applications.join(', ')] : [], Object.keys(f.dimensions || {}).map(function (k) { return k + ': ' + f.dimensions[k]; }), (f.related_numbers || []).length ? ['Related numbers: ' + f.related_numbers.join(', ')] : [], f.about === 'headlight_leveling' ? ['Headlight leveling page'] : []);
+      return '<tr><td>' + link(f.url, f.domain) + '</td><td>' + pill(t[0], t[1]) + '</td><td>' + esc(f.designation || '-') + '</td><td>' + (facts.length ? facts.map(esc).join('<br>') : '<span class="mu">nothing further</span>') + '</td><td>' + esc(f.quote) + (f.quote_on_page ? '' : '<div class="mu sm">Quote not confirmed on the page itself.</div>') + '</td></tr>';
+    }), { empty: 'No source quoted this number.' }), '', (o.lookup || []).length);
+}
 function jobDetail(p) {
   var j = jobFor(p.id), st = j ? stepsFor(j.id) : [], lg = (S.data.logs || []).filter(function (l) { return j && l.job_id === j.id; });
   var h = plate('Job detail', '<div class="pd">' + kv([['Title', p.title], ['Project status', jobTag(p.status), 1], ['Input', JSON.stringify(p.input)], ['Started', when(p.created_at)], ['Finished', when(p.completed_at)], ['Failure note', p.failure_note], ['Job error', j && j.error]]) + '</div>');
+  st.filter(function (s) { return s.kind === 'part_lookup' && s.output && s.output.lookup; }).forEach(function (s) { h += lookupPlate(s.output); });
   h += plate('Steps', table(['#', 'Step', 'Status', 'Outcome', 'Result'], st.map(function (s) {
-    return '<tr><td>' + s.seq + '</td><td>' + esc(s.kind) + '</td><td>' + jobTag(s.status) + '</td><td>' + (s.outcome ? pill(s.outcome === 'completed' ? 'g' : 'y', s.outcome) : '') + '</td><td>' + (s.error ? '<span class="rd">' + esc(s.error) + '</span>' : '') + showOut(s.output) + '</td></tr>';
+    return '<tr><td>' + s.seq + '</td><td>' + esc(s.kind) + '</td><td>' + jobTag(s.status) + '</td><td>' + (s.outcome ? pill(s.outcome === 'completed' ? 'g' : 'y', s.outcome) : '') + '</td><td>' + (s.error ? '<span class="rd">' + esc(s.error) + '</span>' : '') + (s.kind === 'part_lookup' && s.output && s.output.lookup ? '<span class="mu">Results for ' + esc(s.output.number) + ' are shown above.</span>' : showOut(s.output)) + '</td></tr>';
   }), { empty: 'No steps recorded.' }));
   h += plate('Log', table(['Time', 'Level', 'Message'], lg.map(function (l) { return '<tr><td class="nw">' + esc(when(l.created_at)) + '</td><td>' + esc(l.level) + '</td><td>' + esc(l.message) + '</td></tr>'; }), { empty: 'No log lines.' }));
   var acc = (S.data.items || []).filter(function (i) { return i.project_id === p.id; });
@@ -833,7 +910,7 @@ async function startJob() {
 }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],#jobsall,#rj-go,#dclose,#shade') : null; if (!t) return;
+  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],[data-measure],[data-await],#jobsall,#rj-go,#dclose,#shade') : null; if (!t) return;
   if (t.dataset.view) { S.view = t.dataset.view; render(); }
   else if (t.dataset.cancel) { if (window.confirm('Cancel this job?')) rpc('pi_cancel_job', { p_job: t.dataset.cancel }).then(function () { toast('Cancel requested', 'ok'); return refreshLive(); }, function (er) { toast('Could not cancel: ' + er.message, 'bad'); }); }
   else if (t.dataset.job) { S.sel.job = t.dataset.job; S.view = 'research'; render(); }
@@ -848,6 +925,8 @@ document.addEventListener('click', function (e) {
   else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { id: mv.id, make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
   else if (t.id === 'jobsall') { S.filt.alljobs = !S.filt.alljobs; render(); }
   else if (t.id === 'rj-go') startJob();
+  else if (t.dataset.measure) saveMeasurement(t.dataset.measure, false);
+  else if (t.dataset.await) saveMeasurement(t.dataset.await, true);
   else if (t.id === 'dclose' || t.id === 'shade') closeDrawer();
 });
 document.addEventListener('input', function (e) {

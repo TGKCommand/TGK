@@ -3,7 +3,7 @@
  This is NOT live production validation. Nothing here contacts production.
  The page is loaded inside a stand-in Command Center frame (origin https://command.tgkmotorsport.com) that answers tgk-tool-ready with an AUTH_TOKEN message, as the real one does.
 Run: PIC_DATA=tools/pic/data.json PIC_SHOTS=shots python3 tools/pic/test_pic_prod.py   (from the repo root)"""
-import json, base64, re, os, copy
+import json, base64, re, os, copy, sys
 from playwright.sync_api import sync_playwright
 PROD_REF = 'piamamighqiielfztgic'; SB = 'https://piamamighqiielfztgic.supabase.co'; SANDBOX_REF = 'jorrsiirfvvdovabdubh'; CCO = 'https://command.tgkmotorsport.com'
 REAL = json.load(open(os.environ.get('PIC_DATA', 'tools/pic/data.json')))
@@ -69,9 +69,16 @@ def serve_inner(data, state, mode='normal'):
         if path.startswith('/rest/v1/rpc/pi_start_research') and mode == 'nostart': return route.fulfill(status=403, content_type='application/json', body=json.dumps({'message': 'permission denied for function pi_start_research'}))
         if path.startswith('/rest/v1/rpc/pi_start_research'):
             state['posts'].append(json.loads(req.post_data)); return route.fulfill(content_type='application/json', body=json.dumps({'project_id': '11111111-1111-1111-1111-111111111111', 'job_id': '22222222-2222-2222-2222-222222222222'}))
+        if path.startswith('/rest/v1/pi_rod_measurements'):
+            if mode == 'nomeas': return route.fulfill(status=404, content_type='application/json', body=json.dumps({'message': "Could not find the table 'public.pi_rod_measurements' in the schema cache"}))
+            if req.method == 'POST':
+                row = json.loads(req.post_data); state['posts'].append(row)
+                if mode == 'measfail': return route.fulfill(status=403, content_type='application/json', body=json.dumps({'message': 'new row violates row-level security policy'}))
+                data.setdefault('meas', []).append(dict(row, id='m%d' % len(data['meas']), seq=len(data['meas']) + 1, created_at='2026-12-22T15:00:00+00:00')); return route.fulfill(status=201, body='')
+        elif req.method not in ('GET', 'OPTIONS') and '/rpc/' not in path: state.setdefault('writes', []).append(req.method + ' ' + path)
         m = re.match(r'/rest/v1/(pi_[a-z_]+)', path); tbl = m.group(1) if m else ''
         key = {'pi_vehicles': 'vehicles', 'pi_vehicle_parts': 'parts', 'pi_part_numbers': 'pnums', 'pi_component_specs': 'specs', 'pi_crossrefs': 'xrefs', 'pi_crossref_evidence': 'xevd' if 'ev:pi_evidence' in u or 'ev%3Api_evidence' in u else 'xev', 'pi_competitor_products': 'comps', 'pi_competitor_applications': 'capps',
-               'pi_opportunities': 'opps', 'pi_opportunity_vehicles': 'oppv', 'pi_projects': 'projects', 'pi_job_progress': 'progress', 'pi_jobs': 'jobs', 'pi_job_steps': 'steps', 'pi_project_items': 'items', 'pi_research_coverage': 'cover', 'pi_job_log': 'logs', 'pi_trusted_domains': 'trusted', 'pi_legacy_records': 'legacy'}.get(tbl)
+               'pi_opportunities': 'opps', 'pi_opportunity_vehicles': 'oppv', 'pi_projects': 'projects', 'pi_job_progress': 'progress', 'pi_jobs': 'jobs', 'pi_job_steps': 'steps', 'pi_project_items': 'items', 'pi_research_coverage': 'cover', 'pi_job_log': 'logs', 'pi_trusted_domains': 'trusted', 'pi_legacy_records': 'legacy', 'pi_rod_measurements': 'meas'}.get(tbl)
         if mode == 'err' and tbl == 'pi_competitor_products': return route.fulfill(status=403, content_type='application/json', body=json.dumps({'message': 'permission denied for table pi_competitor_products'}))
         return route.fulfill(content_type='application/json', body=json.dumps(data.get(key, [])))
     return handler
