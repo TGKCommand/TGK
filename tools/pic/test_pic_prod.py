@@ -301,6 +301,22 @@ with sync_playwright() as p:
     pick(pg, 'A8'); t = txt(pg); ok('REVIEW: the record shows the reason and keeps its stored numbers', 'NEEDS REVIEW' in t and 'shock absorber' in t and '4G0412019A,4G0412020A' in t and '92 mm' in t)
     tab(pg, 'research'); ok('REVIEW: stored numbers are never filled into the known-part box', pg.input_value('#rj-pn') == '')
     ok('REVIEW: viewing flagged data writes nothing', not st['posts'] and json.dumps(C['legacy'], sort_keys=True) == keep); br.close()
+    # ============================================================ part-number review flag
+    P = with_extras(REAL); a8 = [v for v in P['vehicles'] if v['model'] == 'A8'][0]
+    for i, num in enumerate(['4G0412019A', '4G0412020A']):
+        pn = {'id': 'bbbbbbbb-0000-0000-0000-00000000000%d' % i, 'number': num, 'kind': 'oem', 'description': None, 'lifecycle': None, 'mfr': None}
+        P['pnums'].append(pn); P['parts'].append({'id': 'cccccccc-0000-0000-0000-00000000000%d' % i, 'vehicle_id': a8['id'], 'position': 'front', 'status': 'unverified', 'component': 'unknown', 'applicability': 'ambiguous', 'created_at': '2026-12-01T00:00:00+00:00', 'evidence_id': None, 'part': pn, 'ev': None})
+    keep = json.dumps(P, sort_keys=True)
+    br, pg, st = open_app(p, P); tab(pg, 'parts'); pick(pg, 'All vehicles')
+    row = lambda n: pg.locator('tbody tr[data-cat]', has_text=n)
+    ok('FLAG: list shows NEEDS REVIEW beside 4G0412019A only', 'NEEDS REVIEW' in row('4G0412019A').inner_text() and 'NEEDS REVIEW' not in row('4G0412020A').inner_text() and pg.locator('tbody tr[data-cat]', has_text='NEEDS REVIEW').count() == 1)
+    pg.fill('#pq', '4g0412019'); pg.wait_for_timeout(100); ok('FLAG: search results keep the flag', pg.locator('tbody tr[data-cat]').count() == 1 and 'NEEDS REVIEW' in row('4G0412019A').inner_text())
+    ok('FLAG: classification and fit are unchanged', 'Unknown' in row('4G0412019A').inner_text() and 'Fit not established' in row('4G0412019A').inner_text())
+    row('4G0412019A').click(); pg.wait_for_selector('#drawer.on'); d = pg.text_content('#dbody')
+    ok('FLAG: part detail gives the reason', 'NEEDS REVIEW' in d and 'shock absorber' in d and 'sensor number' in d and 'not verified OEM evidence' in d and 'Fit not established' in d)
+    pg.click('#dbody tr[data-part] >> nth=0'); pg.wait_for_timeout(100); d = pg.text_content('#dbody'); ok('FLAG: the per-vehicle part view shows it too', 'NEEDS REVIEW' in d and 'shock absorber' in d)
+    pg.click('#dclose'); pg.fill('#pq', '4G0412020A'); pg.wait_for_timeout(100); row('4G0412020A').click(); pg.wait_for_selector('#drawer.on'); ok('FLAG: the sibling number has no warning', 'NEEDS REVIEW' not in pg.text_content('#dbody'))
+    ok('FLAG: viewing writes nothing and no evidence is added', not st['posts'] and json.dumps(P, sort_keys=True) == keep and not st['errs']); br.close()
 print('\n%d checks, %d failed' % (len(res), len(fail)))
 if fail: print('FAILED:', *fail, sep='\n  ')
 raise SystemExit(1 if fail else 0)
