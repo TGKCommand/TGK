@@ -767,21 +767,31 @@ async function boot() {
   else renderShell();
 }
 
+/* The job for this vehicle that is still queued or running, if any. */
+function activeJobFor(inp) {
+  var key = function (i) { return [i.make, i.model, i.chassis_code, i.year_from, i.year_to].map(function (x) { return String(x == null ? '' : x).trim().toLowerCase(); }).join('|'); };
+  return (S.data.projects || []).filter(function (p) { var j = jobFor(p.id); return j && (j.status === 'queued' || j.status === 'running') && !j.cancel_requested && p.input && key(p.input) === key(inp); })[0];
+}
 async function startJob() {
+  if (S.starting) return;   // the page redraws while a start is in flight, which brings back an enabled button
   var g = function (i) { return $(i).value.trim(); }, msg = $('rj-msg');
   var inp = { make: g('rj-make'), model: g('rj-model'), suspension_system: $('rj-susp').value };
   if (g('rj-chassis')) inp.chassis_code = g('rj-chassis');
   var usr = {}; if (g('rj-ref')) usr.reference_price = Number(g('rj-ref')); if (g('rj-cx')) usr.complexity = Number(g('rj-cx')); if (Object.keys(usr).length) inp.user = usr;
   if (g('rj-yf')) inp.year_from = Number(g('rj-yf')); if (g('rj-yt')) inp.year_to = Number(g('rj-yt'));
+  if (S.prefill && S.prefill.id) inp.vehicle_id = S.prefill.id;   // the database uses it only if make, model, chassis and years still match
   if (!inp.make || !inp.model) { msg.textContent = 'Make and model are required.'; return; }
   if (inp.year_from && inp.year_to && inp.year_from > inp.year_to) { msg.textContent = 'Year from is after year to.'; return; }
+  var busy = activeJobFor(inp);
+  if (busy) { msg.textContent = 'A research job for this vehicle is already queued or running. It is listed below.'; return; }
   if (!window.confirm('Start research for ' + inp.make + ' ' + inp.model + (inp.chassis_code ? ' ' + inp.chassis_code : '') + '? It uses web search and API credits.')) return;
-  $('rj-go').disabled = true; msg.textContent = 'Starting...';
+  S.starting = true; $('rj-go').disabled = true; msg.textContent = 'Starting...';
   try {
     var r = await rpc('pi_start_research', { p: { title: [inp.make, inp.model, inp.chassis_code].filter(Boolean).join(' ') + ' - lowering links', research_type: 'vehicle', category_slug: CATEGORY_SLUG, depth: $('rj-depth').value, input: inp } });   // the database function takes ONE json argument named p
     S.sel.job = r && r.project_id; msg.textContent = 'Started. Progress updates below.'; toast('Research started', 'ok');
     await refreshLive(); render();
   } catch (e) { msg.textContent = 'Could not start: ' + e.message; toast('Could not start research', 'bad'); $('rj-go').disabled = false; }
+  finally { S.starting = false; }
 }
 
 document.addEventListener('click', function (e) {
@@ -797,7 +807,7 @@ document.addEventListener('click', function (e) {
   else if (t.dataset.xcand) { S.sel.xcand = t.dataset.xcand; render(); }
   else if (t.dataset.xpair) xrefDetail(t.dataset.xpair);
   else if (t.dataset.compClass) { S.filt.pc = t.dataset.compClass; S.filt.pf = 'all'; S.filt.pq = ''; S.view = 'parts'; render(); }
-  else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
+  else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { id: mv.id, make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
   else if (t.id === 'jobsall') { S.filt.alljobs = !S.filt.alljobs; render(); }
   else if (t.id === 'rj-go') startJob();
   else if (t.id === 'dclose' || t.id === 'shade') closeDrawer();
