@@ -205,7 +205,7 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v1.1.0';
+var PIC_VERSION = 'v1.1.1';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var PROD_REF = 'piamamighqiielfztgic';
 var SB_URL = 'https://' + PROD_REF + '.supabase.co';
@@ -343,6 +343,11 @@ function box(cls, html) { return cls === 'ok' ? '<div class="note">' + html + '<
 function sec(t) { return '<div class="lb sec">' + esc(t) + '</div>'; }
 
 /* evidence drill-down for a vehicle part */
+/* doubtful part numbers. Display flag only: nothing stored is changed and the outside listing is not evidence */
+var PART_REVIEW = { '4G0412019A': 'An external catalog identifies this part number as a shock absorber, while the legacy C7 record identifies it as a sensor number. The catalog listing is not verified OEM evidence.' };
+function partReview(n) { var k = String(n || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return Object.prototype.hasOwnProperty.call(PART_REVIEW, k) ? PART_REVIEW[k] : null; }
+function reviewTag(n) { return partReview(n) ? ' ' + pill('r', 'NEEDS REVIEW') : ''; }
+function reviewBox(n) { var why = partReview(n); return why ? box('bad', '<div>' + pill('r', 'NEEDS REVIEW') + ' ' + esc(why) + '</div>') : ''; }
 
 /* ------------------------------------------------------------------ vehicle context (the selected vehicle drives every tab) */
 var COMP_LABEL = { link_rod: 'Lowering link', sensor_with_link: 'Sensor with link', sensor_only: 'Sensor only', unknown: 'Unknown', none: 'Not classified' };
@@ -425,7 +430,7 @@ function partDetail(id) {
   var vp = (S.data.parts || []).filter(function (x) { return x.id === id; })[0]; if (!vp) return;
   var w = whyStatus(vp), v = vById(vp.vehicle_id);
   var specs = (S.data.specs || []).filter(function (s) { return vp.part && s.part_number_id === vp.part.id; });
-  var h = box(w.cls, '<div><b>Why ' + esc((STATUS_LABEL[vp.status] || vp.status)).toLowerCase() + '</b><ul class="ul">' + w.items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul></div>');
+  var h = reviewBox(vp.part && vp.part.number) + box(w.cls, '<div><b>Why ' + esc((STATUS_LABEL[vp.status] || vp.status)).toLowerCase() + '</b><ul class="ul">' + w.items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul></div>');
   h += sec('Record') + kv([['Part number', vp.part && vp.part.number], ['Designation', kindLabel(vp.part && vp.part.kind)], ['Manufacturer', vp.part && vp.part.mfr && vp.part.mfr.name], ['Description', vp.part && vp.part.description], ['Position', vp.position], ['Status', statusTag(vp.status), 1], ['Classification', compTag(vp.component), 1], ['Fit for this vehicle', applTag(vp.applicability), 1], ['Researched for', vehLabel(v)]]);
   h += sec('Evidence') + evDetail(vp.ev);
   h += sec('Specifications') + (specs.length && vp.component !== 'unknown' ? kv(specs.map(function (s) { return [s.spec_key, (s.value_text || s.value_num) + (s.unit ? ' ' + s.unit : '')]; })) : '<p class="mu">No dimensions or specifications are stored for this part' + (vp.component === 'unknown' ? ' (unknown components never get any).' : '.') + '</p>');
@@ -436,7 +441,7 @@ function catalogDetail(pnid) {
   var recs = (S.data.parts || []).filter(function (p) { return p.part && p.part.id === pnid; });
   var classes = {}; recs.forEach(function (r) { classes[r.component || 'none'] = 1; });
   var unk = recs.length && recs.every(function (r) { return !r.component || r.component === 'unknown'; });
-  var h = (unk || !recs.length) ? box('warn', '<div><b>Not confirmed.</b> ' + (recs.length ? 'No quoted passage proves what kind of component this is. It stays restricted: no dimensions, no cross-reference, no competitor status and no score.' : 'This number is not linked to any vehicle yet.') + '</div>') : '';
+  var h = reviewBox(pn.number) + ((unk || !recs.length) ? box('warn', '<div><b>Not confirmed.</b> ' + (recs.length ? 'No quoted passage proves what kind of component this is. It stays restricted: no dimensions, no cross-reference, no competitor status and no score.' : 'This number is not linked to any vehicle yet.') + '</div>') : '');
   h += sec('Part') + kv([['Name', pn.description || pn.number], ['Part number', pn.number], ['Manufacturer', pn.mfr && pn.mfr.name], ['Designation', kindLabel(pn.kind)], ['Lifecycle', pn.lifecycle], ['Classification', Object.keys(classes).map(function (k) { return compTag(k === 'none' ? null : k); }).join(' ') || '-', 1]]);
   h += sec('Associated vehicles (click a row for its evidence)') + table(['Vehicle', 'Position', 'Classification', 'Fit', 'Status', 'Evidence'], recs.map(function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td>' + esc(vehLabel(vById(p.vehicle_id))) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + applTag(p.applicability) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : 'none') + '</td></tr>'; }), { empty: 'Not linked to a vehicle.' });
   var sp = (S.data.specs || []).filter(function (s) { return s.part_number_id === pnid; });
@@ -590,7 +595,7 @@ function vParts() {
     var cl = {}, ft = null, ev = 0, doms = {}, st = 'unverified';
     r.recs.forEach(function (x) { cl[x.component || 'none'] = 1; if (x.applicability === 'confirmed') ft = 'confirmed'; else if (x.applicability === 'family_only' && ft !== 'confirmed') ft = 'family_only'; if (x.ev) { ev = Math.max(ev, x.ev.confidence); if (x.ev.src) doms[x.ev.src.domain] = 1; } if (isVerified(x.status)) st = x.status; });
     var ks = Object.keys(cl);
-    return '<tr class="click" data-cat="' + esc(r.pn.id) + '"><td class="mono">' + esc(r.pn.number) + '</td><td>' + esc(kindLabel(r.pn.kind)) + '</td><td>' + esc(r.pn.mfr && r.pn.mfr.name) + '</td><td>' + (ks.length ? ks.map(function (k) { return compTag(k === 'none' ? null : k); }).join(' ') : compTag(null)) + '</td><td>' + (r.recs.length ? applTag(ft) : '') + '</td><td>' + (r.recs.length ? statusTag(st) : pill('x', 'no vehicle link')) + '</td><td class="num">' + (ev || '') + '</td><td class="num">' + r.all.length + '</td><td>' + esc(Object.keys(doms).join(', ')) + '</td></tr>';
+    return '<tr class="click" data-cat="' + esc(r.pn.id) + '"><td class="mono">' + esc(r.pn.number) + reviewTag(r.pn.number) + '</td><td>' + esc(kindLabel(r.pn.kind)) + '</td><td>' + esc(r.pn.mfr && r.pn.mfr.name) + '</td><td>' + (ks.length ? ks.map(function (k) { return compTag(k === 'none' ? null : k); }).join(' ') : compTag(null)) + '</td><td>' + (r.recs.length ? applTag(ft) : '') + '</td><td>' + (r.recs.length ? statusTag(st) : pill('x', 'no vehicle link')) + '</td><td class="num">' + (ev || '') + '</td><td class="num">' + r.all.length + '</td><td>' + esc(Object.keys(doms).join(', ')) + '</td></tr>';
   }), { empty: (d.pnums || []).length ? 'No part matches these filters.' : 'No parts stored yet.' }), '', rows.length + ' of ' + (d.pnums || []).length + ' shown');
   if (f.pf === 'rejected' || f.pf === 'all') {
     var rj = rejections();
