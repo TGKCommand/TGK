@@ -284,9 +284,9 @@ with sync_playwright() as p:
     L = with_extras(REAL); q7 = [v for v in L['vehicles'] if v['model'] == 'Q7'][0]
     L['legacy'] = [{'target_id': q7['id'], 'payload': {'make': 'Audi', 'model': 'Q7', 'chassis': '4M', 'lenF': '250', 'lenR': '250', 'thread': 'M8x1.25', 'senspn': '4M0907503', 'dimSource': 'fixture catalog', 'notes': '<img src=x onerror="window.__xss=1">'}}]
     br, pg, st = open_app(p, L); tab(pg, 'vehicles'); pick(pg, 'All vehicles'); t = txt(pg)
-    ok('RODS: all-vehicles view lists stored rod lengths and says they are not verified', 'Rod specs from your old dashboard' in t and '250 mm' in t and 'Not verified by research' in t)
+    ok('RODS: all-vehicles view lists stored rod lengths and says they are not verified', 'Rod specs from your old dashboard - UNVERIFIED' in t and '250 mm' in t and 'not confirmed OEM specifications' in t and 'NEEDS REVIEW' not in t)
     pg.click('#view .col2 tbody tr.click >> nth=0'); pg.wait_for_timeout(100); t = txt(pg)
-    ok('RODS: clicking a row opens that vehicle with its old record, source and sensor numbers', 'Rod specs - old dashboard record' in t and 'fixture catalog' in t and '4M0907503' in t)
+    ok('RODS: clicking a row opens that vehicle with its old record, source and sensor numbers', 'Rod specs - UNVERIFIED old dashboard record' in t and 'Thread (unverified)' in t and 'fixture catalog' in t and '4M0907503' in t)
     shot(pg, 'pp_10_rod_specs_vehicle'); ok('RODS: notes are escaped', pg.evaluate('window.__xss') is None)
     pick(pg, 'A8'); ok('RODS: another vehicle does not show the Q7 record', '4M0907503' not in txt(pg) and 'No old dashboard record is linked' in txt(pg))
     pick(pg, 'All vehicles'); shot(pg, 'pp_11_rod_specs_all')
@@ -294,6 +294,13 @@ with sync_playwright() as p:
     ok('RODS: known part numbers are sent with the job', st['posts'] and st['posts'][-1]['p']['input'].get('known_part_numbers') == ['4H0941285G', '3C0907503'], st['posts'])
     pg.fill('#rj-model', 'A5'); n = len(st['posts']); pg.fill('#rj-pn', ','.join('PN%d' % i for i in range(11))); pg.click('#rj-go'); pg.wait_for_timeout(200)
     ok('RODS: more than 10 part numbers is refused', len(st['posts']) == n and 'at most 10' in pg.text_content('#rj-msg')); br.close()
+    C = with_extras(REAL); a8 = [v for v in C['vehicles'] if v['model'] == 'A8'][0]
+    C['legacy'] = [{'target_id': a8['id'], 'payload': {'make': 'Audi', 'model': 'A8', 'chassis': 'D4', 'lenF': '92', 'senspn': '4G0412019A,4G0412020A'}}]
+    keep = json.dumps(C['legacy'], sort_keys=True)
+    br, pg, st = open_app(p, C); tab(pg, 'vehicles'); pick(pg, 'All vehicles'); ok('REVIEW: the doubtful record is flagged in the list', 'NEEDS REVIEW' in txt(pg) and 'UNVERIFIED' in txt(pg))
+    pick(pg, 'A8'); t = txt(pg); ok('REVIEW: the record shows the reason and keeps its stored numbers', 'NEEDS REVIEW' in t and 'shock absorber' in t and '4G0412019A,4G0412020A' in t and '92 mm' in t)
+    tab(pg, 'research'); ok('REVIEW: stored numbers are never filled into the known-part box', pg.input_value('#rj-pn') == '')
+    ok('REVIEW: viewing flagged data writes nothing', not st['posts'] and json.dumps(C['legacy'], sort_keys=True) == keep); br.close()
 print('\n%d checks, %d failed' % (len(res), len(fail)))
 if fail: print('FAILED:', *fail, sep='\n  ')
 raise SystemExit(1 if fail else 0)

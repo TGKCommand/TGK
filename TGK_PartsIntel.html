@@ -512,19 +512,22 @@ function vehiclesFiltered() {
 function legacyFor(vid) { return (S.data.legacy || []).filter(function (r) { return r.payload && (!vid || r.target_id === vid); }); }
 function mm(x) { return x == null || x === '' ? '-' : String(x) + ' mm'; }
 function hasRod(p) { return !!(p.lenF || p.lenR || p.thread); }
-var LEGACY_NOTE = '<div class="pd mu">Carried over from your old Lowering Link Dashboard. <b>Not verified by research</b>: measure or confirm before manufacturing.</div>';
+var LEGACY_NOTE = '<div class="pd mu"><b>UNVERIFIED.</b> Carried over from your old Lowering Link Dashboard. These are not confirmed OEM specifications: measure or confirm before manufacturing.</div>';
+/* old-record entries known to be doubtful. Display flag only: the stored record is never changed */
+var LEGACY_REVIEW = { '4G0412019A': 'A parts catalog lists 4G0412019A as a shock absorber, not a height sensor. Check every part number and dimension on this record.' };
+function reviewReasons(p) { var h = String(p.senspn || '').toUpperCase().replace(/[^A-Z0-9,;\/]/g, ''); return Object.keys(LEGACY_REVIEW).filter(function (n) { return h.indexOf(n) >= 0; }).map(function (n) { return LEGACY_REVIEW[n]; }); }
 function legacyTable(recs) {
   var name = function (r) { var v = vById(r.target_id); return v ? vehLabel(v) : [r.payload.make, r.payload.model, r.payload.chassis].join(' '); };
-  return table(['Vehicle', 'Front rod', 'Rear rod', 'Thread', 'Source recorded then'], recs.slice().sort(function (a, b) { return name(a).localeCompare(name(b)); }).map(function (r) {
+  return table(['Vehicle', 'Front rod (unverified)', 'Rear rod (unverified)', 'Thread (unverified)', 'Old source note (not checked)', 'Status'], recs.slice().sort(function (a, b) { return name(a).localeCompare(name(b)); }).map(function (r) {
     var p = r.payload;
-    return '<tr class="click" data-veh="' + esc(r.target_id) + '"><td>' + esc(name(r)) + '</td><td class="num">' + esc(mm(p.lenF)) + '</td><td class="num">' + esc(mm(p.lenR)) + '</td><td style="white-space:nowrap">' + esc(p.thread || '-') + '</td><td>' + esc(p.dimSource || 'no source recorded') + '</td></tr>';
+    return '<tr class="click" data-veh="' + esc(r.target_id) + '"><td>' + esc(name(r)) + '</td><td class="num">' + esc(mm(p.lenF)) + '</td><td class="num">' + esc(mm(p.lenR)) + '</td><td style="white-space:nowrap">' + esc(p.thread || '-') + '</td><td>' + esc(p.dimSource || 'no source recorded') + '</td><td>' + pill('y', 'UNVERIFIED') + (reviewReasons(p).length ? ' ' + pill('r', 'NEEDS REVIEW') : '') + '</td></tr>';
   }), { empty: 'No rod specs are stored.' });
 }
 function legacyPlate(v) {
   var mine = legacyFor(v.id);
   if (mine.length) return mine.map(function (r) {
-    var p = r.payload;
-    return plate('Rod specs - old dashboard record', LEGACY_NOTE + '<div class="pd">' + kv([['Front rod length', mm(p.lenF)], ['Rear rod length', mm(p.lenR)], ['Adjustable range', p.lenMin || p.lenMax ? mm(p.lenMin) + ' to ' + mm(p.lenMax) : ''], ['Thread', p.thread], ['End fitting', p.endfitting], ['Rod diameter', p.rodDiameterMM ? mm(p.rodDiameterMM) : ''], ['Sensor part numbers', p.senspn], ['TGK SKU', p.tgksku], ['Source recorded then', p.dimSource || 'no source recorded'], ['Notes', p.notes]]) + '</div>');
+    var p = r.payload, why = reviewReasons(p);
+    return plate('Rod specs - UNVERIFIED old dashboard record', LEGACY_NOTE + (why.length ? '<div class="pd">' + box('bad', '<div>' + pill('r', 'NEEDS REVIEW') + ' ' + esc(why.join(' ')) + '</div>') + '</div>' : '') + '<div class="pd">' + kv([['Front rod length (unverified)', mm(p.lenF)], ['Rear rod length (unverified)', mm(p.lenR)], ['Adjustable range (unverified)', p.lenMin || p.lenMax ? mm(p.lenMin) + ' to ' + mm(p.lenMax) : ''], ['Thread (unverified)', p.thread], ['End fitting (unverified)', p.endfitting], ['Rod diameter (unverified)', p.rodDiameterMM ? mm(p.rodDiameterMM) : ''], ['Numbers recorded as sensor parts (unverified)', p.senspn], ['TGK SKU', p.tgksku], ['Old source note (not checked)', p.dimSource || 'no source recorded'], ['Old notes (not checked)', p.notes]]) + '</div>');
   }).join('');
   var near = legacyFor('').filter(function (r) { var o = vById(r.target_id); return o && o.make === v.make && o.chassis_code && v.chassis_code && o.chassis_code.indexOf(v.chassis_code) >= 0 && hasRod(r.payload); });
   return plate('Rod specs - old dashboard record', '<div class="pd mu">No old dashboard record is linked to this exact vehicle entry.' + (near.length ? ' These entries share the make and chassis code. That does not confirm they use the same rod.' : '') + '</div>' + (near.length ? legacyTable(near) : ''));
@@ -539,7 +542,7 @@ function vVehicles() {
   if (!v) {
     var withRod = legacyFor('').filter(function (r) { return hasRod(r.payload); });
     right = plate('Vehicle', emptyBox('Select a vehicle on the left (or in the bar above). Choosing "All vehicles" shows every vehicle\'s data in the other tabs.')) +
-      plate('Rod specs from your old dashboard', LEGACY_NOTE + legacyTable(withRod), '', withRod.length);
+      plate('Rod specs from your old dashboard - UNVERIFIED', LEGACY_NOTE + legacyTable(withRod), '', withRod.length);
   }
   else {
     var parts = vparts(v.id), comps = {}; parts.forEach(function (p) { var k = p.component || 'none'; comps[k] = (comps[k] || 0) + 1; });
