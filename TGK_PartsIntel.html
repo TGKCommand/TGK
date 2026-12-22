@@ -205,7 +205,7 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v1.1.1';
+var PIC_VERSION = 'v1.1.2';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var PROD_REF = 'piamamighqiielfztgic';
 var SB_URL = 'https://' + PROD_REF + '.supabase.co';
@@ -518,9 +518,8 @@ function legacyFor(vid) { return (S.data.legacy || []).filter(function (r) { ret
 function mm(x) { return x == null || x === '' ? '-' : String(x) + ' mm'; }
 function hasRod(p) { return !!(p.lenF || p.lenR || p.thread); }
 var LEGACY_NOTE = '<div class="pd mu"><b>UNVERIFIED.</b> Carried over from your old Lowering Link Dashboard. These are not confirmed OEM specifications: measure or confirm before manufacturing.</div>';
-/* old-record entries known to be doubtful. Display flag only: the stored record is never changed */
-var LEGACY_REVIEW = { '4G0412019A': 'A parts catalog lists 4G0412019A as a shock absorber, not a height sensor. Check every part number and dimension on this record.' };
-function reviewReasons(p) { var h = String(p.senspn || '').toUpperCase().replace(/[^A-Z0-9,;\/]/g, ''); return Object.keys(LEGACY_REVIEW).filter(function (n) { return h.indexOf(n) >= 0; }).map(function (n) { return LEGACY_REVIEW[n]; }); }
+/* old records that list a doubtful number get the same warning as the part itself (PART_REVIEW) */
+function reviewReasons(p) { return String(p.senspn || '').split(/[,;\/]+/).map(partReview).filter(function (w, i, all) { return w && all.indexOf(w) === i; }); }
 function legacyTable(recs) {
   var name = function (r) { var v = vById(r.target_id); return v ? vehLabel(v) : [r.payload.make, r.payload.model, r.payload.chassis].join(' '); };
   return table(['Vehicle', 'Front rod (unverified)', 'Rear rod (unverified)', 'Thread (unverified)', 'Old source note (not checked)', 'Status'], recs.slice().sort(function (a, b) { return name(a).localeCompare(name(b)); }).map(function (r) {
@@ -551,7 +550,7 @@ function vVehicles() {
   }
   else {
     var parts = vparts(v.id), comps = {}; parts.forEach(function (p) { var k = p.component || 'none'; comps[k] = (comps[k] || 0) + 1; });
-    var rowf = function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td class="mono">' + esc(p.part && p.part.number) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + applTag(p.applicability) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : '<span class="mu">none</span>') + '</td></tr>'; };
+    var rowf = function (p) { return '<tr class="click" data-part="' + esc(p.id) + '"><td class="mono">' + esc(p.part && p.part.number) + reviewTag(p.part && p.part.number) + '</td><td>' + esc(p.position) + '</td><td>' + compTag(p.component) + '</td><td>' + applTag(p.applicability) + '</td><td>' + statusTag(p.status) + '</td><td>' + (p.ev ? esc(p.ev.evidence_type) + ' / ' + p.ev.confidence : '<span class="mu">none</span>') + '</td></tr>'; };
     var cols = ['Part number', 'Position', 'Classification', 'Fit', 'Status', 'Evidence / confidence'];
     var pids = (d.items || []).filter(function (i) { return i.target_id === v.id; }).map(function (i) { return i.project_id; });
     var pr = (d.projects || []).filter(function (p) { return pids.indexOf(p.id) >= 0; });
