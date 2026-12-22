@@ -65,6 +65,14 @@ def serve_inner(data, state, mode='normal'):
         if not u.startswith(SB): return route.abort()
         path = u[len(SB):]
         if path.startswith('/auth/v1/'): state['auth_calls'] = state.get('auth_calls', 0) + 1; return route.abort()
+        if path.startswith(('/rest/v1/rpc/pi_decide_change', '/rest/v1/rpc/pi_load_shop_snapshot', '/rest/v1/rpc/pi_set_shop_match')):
+            body = json.loads(req.post_data)['p']; state['posts'].append({'rpc': path.rsplit('/', 1)[1], 'p': body})
+            if 'change_id' in body: data['changes'] = [c for c in data['changes'] if c['id'] != body['change_id']]
+            if 'verdict' in body: data['matches'].insert(0, {'id': 'm%d' % len(data['matches']), 'competitor_product_id': body['competitor_id'], 'verdict': body['verdict'], 'sku': body['sku'], 'decided_at': '2026-12-22T21:00:00+00:00'})
+            if 'rows' in body:
+                data['shop'] = [{'id': 's1', 'filename': body['filename'], 'currency': body['currency'], 'row_count': len(body['rows']), 'loaded_at': '2026-12-22T21:00:00+00:00'}]
+                data['variants'] = [{'sku': r['sku'], 'product_title': r['title'], 'variant_title': r['variant'], 'price': float(r['price']) if r['price'] else None, 'status': r['status'], 'handle': r['handle']} for r in body['rows']]
+            return route.fulfill(content_type='application/json', body='{}')
         if path.startswith('/rest/v1/rpc/pi_is_admin'): return route.fulfill(content_type='application/json', body='true' if state['admin'] else 'false')
         if path.startswith('/rest/v1/rpc/pi_start_research') and mode == 'nostart': return route.fulfill(status=403, content_type='application/json', body=json.dumps({'message': 'permission denied for function pi_start_research'}))
         if path.startswith('/rest/v1/rpc/pi_start_research'):
@@ -79,6 +87,10 @@ def serve_inner(data, state, mode='normal'):
         m = re.match(r'/rest/v1/(pi_[a-z_]+)', path); tbl = m.group(1) if m else ''
         key = {'pi_vehicles': 'vehicles', 'pi_vehicle_parts': 'parts', 'pi_part_numbers': 'pnums', 'pi_component_specs': 'specs', 'pi_crossrefs': 'xrefs', 'pi_crossref_evidence': 'xevd' if 'ev:pi_evidence' in u or 'ev%3Api_evidence' in u else 'xev', 'pi_competitor_products': 'comps', 'pi_competitor_disputes': 'disputes', 'pi_competitor_dispute_status': 'reviews', 'pi_competitor_holds': 'holds', 'pi_competitor_hold_decisions': 'holdDecisions', 'pi_evidence': 'fixes', 'pi_competitor_applications': 'capps',
                'pi_opportunities': 'opps', 'pi_opportunity_vehicles': 'oppv', 'pi_projects': 'projects', 'pi_job_progress': 'progress', 'pi_jobs': 'jobs', 'pi_job_steps': 'steps', 'pi_project_items': 'items', 'pi_research_coverage': 'cover', 'pi_job_log': 'logs', 'pi_trusted_domains': 'trusted', 'pi_legacy_records': 'legacy', 'pi_rod_measurements': 'meas'}.get(tbl)
+        newer = {'pi_competitor_changes': 'changes', 'pi_competitor_observations': 'obs', 'pi_shop_snapshots': 'shop', 'pi_shop_variants': 'variants', 'pi_shop_matches': 'matches'}
+        if tbl in newer:   # a database without the history and product tables answers like this; tests that have them put them in the data
+            if newer[tbl] not in data: return route.fulfill(status=404, content_type='application/json', body=json.dumps({'message': "Could not find the table 'public.%s' in the schema cache" % tbl}))
+            return route.fulfill(content_type='application/json', body=json.dumps(data[newer[tbl]]))
         if mode == 'nodisp' and tbl in ('pi_competitor_disputes', 'pi_competitor_dispute_status', 'pi_competitor_holds', 'pi_competitor_hold_decisions'):
             return route.fulfill(status=404, content_type='application/json', body=json.dumps({'message': "Could not find the table 'public.%s' in the schema cache" % tbl}))
         if mode == 'err' and tbl == 'pi_competitor_products': return route.fulfill(status=403, content_type='application/json', body=json.dumps({'message': 'permission denied for table pi_competitor_products'}))

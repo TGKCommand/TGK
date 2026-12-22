@@ -222,7 +222,7 @@ details.cd[open]>summary .n::after{content:" - click to hide"}
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v1.3.1';
+var PIC_VERSION = 'v1.4.0';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var PROD_REF = 'piamamighqiielfztgic';
 var SB_URL = 'https://' + PROD_REF + '.supabase.co';
@@ -322,8 +322,21 @@ var Q = {
   reviews: 'pi_competitor_dispute_status?select=dispute_id,component&limit=500',
   fixes: 'pi_evidence?select=id,claim,extracted,retrieved_at&evidence_type=eq.manual_note&extracted-%3E%3Ecorrection_of=not.is.null&order=id&limit=500',
   holds: 'pi_competitor_holds?select=id,matched_competitor_id,match_reason,payload,created_at&limit=500',
-  holdDecisions: 'pi_competitor_hold_decisions?select=hold_id,decision&limit=500'
+  holdDecisions: 'pi_competitor_hold_decisions?select=hold_id,decision&limit=500',
+  changes: 'pi_competitor_changes?select=*&status=eq.pending&order=seen_at.desc,id&limit=500',
+  shop: 'pi_shop_snapshots?select=*&order=loaded_at.desc&limit=1',
+  matches: 'pi_shop_matches?select=*&order=decided_at.desc,id&limit=2000'
 };
+/* the product rows of the newest product file, read page by page */
+async function loadVariants(out) {
+  out.variants = []; var sn = (out.shop || [])[0]; if (!sn) return;
+  for (var off = 0; off < 20000; off += 1000) { var page = (await api('pi_shop_variants?select=sku,product_title,variant_title,price,status,handle&snapshot_id=eq.' + encodeURIComponent(sn.id) + '&order=id&limit=1000&offset=' + off)) || []; out.variants = out.variants.concat(page); if (page.length < 1000) break; }
+}
+/* a database without the history or product tables yet: those screens stay hidden and nothing else changes */
+function optionalTables(out, errs) {
+  S.histOn = !errs.changes; S.shopOn = !errs.shop && !errs.matches;
+  ['changes', 'shop', 'matches'].forEach(function (k) { if (errs[k] && /pi_(competitor_changes|shop_snapshots|shop_matches)/.test(errs[k])) delete errs[k]; });
+}
 async function loadAll() {
   var keys = Object.keys(Q), out = {}, errs = {};
   await Promise.all(keys.map(function (k) { return api(Q[k]).then(function (v) { out[k] = v || []; }, function (e) { errs[k] = e.message; out[k] = []; }); }));
@@ -333,6 +346,8 @@ async function loadAll() {
   S.measOn = !errs.meas; if (errs.meas && /pi_rod_measurements/.test(errs.meas)) delete errs.meas;
   /* a database without the dispute tables yet: no dispute is shown and no error */
   ['disputes', 'reviews', 'holds', 'holdDecisions'].forEach(function (k) { if (errs[k] && /pi_competitor_(disputes|dispute_status|holds|hold_decisions)/.test(errs[k])) delete errs[k]; });
+  optionalTables(out, errs);
+  try { await loadVariants(out); } catch (e) { errs.variants = e.message; }
   S.data = out; S.errs = errs; S.loaded = true;
   try { S.admin = (await rpc('pi_is_admin')) === true; } catch (e) { S.admin = false; }
 }
@@ -352,11 +367,11 @@ function progFor(jid) { return (S.data.progress || []).filter(function (p) { ret
 
 /* ------------------------------------------------------------------ UI pieces (TGK Command Center tool skin: same classes as Group Ops / Fitment) */
 var SECTIONS = [['overview', 'Dashboard'], ['parts', 'Parts Search'], ['comp', 'Competitors'], ['research', 'Research'], ['review', 'Review']];
-var PARENT = { vehicles: 'parts', xref: 'parts', opp: 'overview' };   // pages that live inside one of the five areas
-var SUBNAV = { parts: [['parts', 'Search'], ['vehicles', 'Browse by car'], ['xref', 'Matching part numbers']] };
-var SUBS = { overview: 'What needs your attention', vehicles: 'Everything saved for one car', parts: 'Search cars, part numbers, makers and competitor listings', research: 'Look for new information about one car', xref: 'Compare two parts. Nothing is confirmed without verified evidence', comp: "What other sellers offer. A seller's claim is not a checked fit", opp: 'Possible TGK products, and what is still missing', review: 'Things that need a person to look at them' };
+var PARENT = { vehicles: 'parts', xref: 'parts', opp: 'overview', ours: 'comp' };   // pages that live inside one of the five areas
+var SUBNAV = { parts: [['parts', 'Search'], ['vehicles', 'Browse by car'], ['xref', 'Matching part numbers']], comp: [['comp', 'Listings'], ['ours', 'Compare with our products']] };
+var SUBS = { ours: 'Which competitor products we also sell, and at what price', overview: 'What needs your attention', vehicles: 'Everything saved for one car', parts: 'Search cars, part numbers, makers and competitor listings', research: 'Look for new information about one car', xref: 'Compare two parts. Nothing is confirmed without verified evidence', comp: "What other sellers offer. A seller's claim is not a checked fit", opp: 'Possible TGK products, and what is still missing', review: 'Things that need a person to look at them' };
 function subNav() {
-  var p = PARENT[S.view] || S.view, l = SUBNAV[p]; if (!l) return '';
+  var p = PARENT[S.view] || S.view, l = SUBNAV[p]; if (!l || (p === 'comp' && !S.shopOn)) return '';
   return '<div class="subnav">' + l.map(function (x) { return '<button type="button" class="bt sm sub' + (S.view === x[0] ? ' on' : '') + '" data-view="' + x[0] + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>';
 }
 function emptyBox(msg, title) { return '<div class="empty">' + (title ? '<b>' + esc(title) + '</b>' : '') + esc(msg || '') + '</div>'; }
@@ -554,7 +569,9 @@ function compDetail(id) {
   h += sec('Current record') + kv([['Brand', c.mfr && c.mfr.name], ['Product name', c.name], ['Part number', c.part_number], ['Component type', compTag(c.component), 1], ['Price', c.price != null ? c.price + ' ' + (c.currency || '') : 'none recorded'], ['Price observed', when(c.price_observed_at)], ['Price verified on page', verifiedPrice(c) ? 'yes' : 'no'], ['Evidence basis', basisTag(c.basis), 1], ['Dimensions', c.dimensions && Object.keys(c.dimensions).length ? JSON.stringify(c.dimensions) : ''], ['Adjustability', c.adjustability], ['Product page', link(c.url), 1]]);
   h += (dp || (c.ev && withdrawnFor(c.ev.id)) ? '' : fieldBlocks(c)) + (otherFixes(c).length ? sec('Corrections to this product') + otherFixes(c).map(fixNote).join('') : '') + sec('Evidence record') + evDetail(c.ev);
   if (heldFor(c).length) h += sec('Listings held for review (not saved as products)') + table(['Listing', 'Address', 'Why held'], heldFor(c).map(function (x) { return '<tr><td>' + esc(x.payload && x.payload.name) + '</td><td>' + link(x.payload && x.payload.url) + '</td><td>' + esc(x.match_reason) + '</td></tr>'; }));
+  if (S.histOn) h += sec('Every time it was seen') + '<div id="hist" data-id="' + esc(c.id) + '"><p class="mu">Loading history...</p></div>';
   openDrawer(c.name || 'Competitor product', h);
+  if (S.histOn) loadHistory(c.id);
 }
 function xrefDetail(id) { S.sel.xpair = id; var r = (S.data.xrefs || []).filter(function (x) { return x.id === id; })[0]; if (r) { S.sel.xpart = r.l.id; S.sel.xcand = r.r.id; S.view = 'xref'; closeDrawer(); render(); } }
 
@@ -570,15 +587,154 @@ function needsLook() {
   };
 }
 function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+/* ---- changed values: research never replaces a saved value by itself ---- */
+var FIELD_LABEL = { price: 'Price', claimed_fitment: 'Seller says it fits', materials: 'Materials', construction: 'Construction', adjustability: 'Adjustability', included_hardware: 'Included hardware', availability: 'Availability', warranty: 'Warranty', component: 'Product type', applicability: 'Fit we could confirm' };
+function fieldLabel(f) { return f.indexOf('dimensions.') === 0 ? 'Measurement: ' + f.slice(11).replace(/_/g, ' ') : FIELD_LABEL[f] || f; }
+function valText(f, v) {
+  if (v == null || v === '') return 'nothing saved';
+  if (f === 'price') return Number(v.price).toFixed(2) + ' ' + (v.currency || '');
+  if (f === 'component') return { link_rod: 'Lowering link', sensor_with_link: 'Sensor with link', sensor_only: 'Sensor only', unknown: 'Unknown type' }[v] || v;
+  if (f === 'applicability') return { confirmed: 'Confirmed', family_only: 'Family or platform only', ambiguous: 'Not established' }[v] || v;
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+function compById(id) { return (S.data.comps || []).filter(function (c) { return c.id === id; })[0]; }
+function liveValue(c, ch) { if (!c) return ch.current_value; if (ch.field === 'price') return c.price == null ? null : { price: c.price, currency: c.currency }; if (ch.field.indexOf('dimensions.') === 0) return (c.dimensions || {})[ch.field.slice(11)]; return c[ch.field]; }
+function changesPlate() {
+  return plate('Changed values waiting for you', table(['Listing', 'What', 'Saved now', 'Research found', 'Seen', 'Your decision'], changes().map(function (ch) {
+    var c = compById(ch.competitor_product_id);
+    return '<tr><td>' + (c ? '<button type="button" class="bt sm" data-comp="' + esc(c.id) + '">' + esc(c.name) + '</button>' : 'listing not available') + '</td><td>' + esc(fieldLabel(ch.field)) + '</td><td>' + esc(valText(ch.field, liveValue(c, ch))) + '</td><td><b>' + esc(valText(ch.field, ch.proposed_value)) + '</b></td><td>' + esc(when(ch.seen_at)) + '</td><td class="nw">' +
+      (S.admin ? '<button type="button" class="bt sm" data-accept="' + esc(ch.id) + '">Accept</button> <button type="button" class="bt sm" data-keep="' + esc(ch.id) + '">Keep saved</button>' : 'An administrator decides') + '</td></tr>';
+  }), { empty: 'Nothing is waiting.' }), '', changes().length);
+}
+async function decideChange(id, decision) {
+  if (S.busy) return;
+  var ch = changes().filter(function (x) { return x.id === id; })[0]; if (!ch) return;
+  if (decision === 'accept' && !window.confirm('Replace the saved ' + fieldLabel(ch.field).toLowerCase() + ' with "' + valText(ch.field, ch.proposed_value) + '"?\n\nThe old value stays in the history.')) return;
+  S.busy = true;
+  try { await rpc('pi_decide_change', { p: { change_id: id, decision: decision } }); toast(decision === 'accept' ? 'Accepted' : 'Kept the saved value', 'ok'); await refreshLive(); render(); }
+  catch (e) { toast('Not saved: ' + e.message, 'bad', 6000); }
+  finally { S.busy = false; }
+}
+/* every time a listing was seen, newest first */
+async function loadHistory(id) {
+  var box = $('hist'); if (!box) return;
+  try {
+    var rows = (await api('pi_competitor_observations?select=origin,seen_at,payload&competitor_product_id=eq.' + encodeURIComponent(id) + '&order=seen_at.desc,id&limit=100')) || [];
+    if ($('hist') !== box || box.getAttribute('data-id') !== id) return;
+    box.innerHTML = table(['Seen', 'From', 'Price', 'Seller said it fits'], rows.map(function (o) { var p = o.payload || {}; return '<tr><td>' + esc(when(o.seen_at)) + '</td><td>' + (o.origin === 'baseline' ? 'Saved before history began' : 'Research') + '</td><td>' + (p.price != null ? esc(p.price + ' ' + (p.currency || '')) : 'none') + '</td><td>' + esc(p.claimed_fitment || '-') + '</td></tr>'; }), { empty: 'No history yet.' });
+  } catch (e) { box.textContent = 'History could not be loaded: ' + e.message; }
+}
+
+/* ---- our products: a copy loaded from a Shopify export file, matched to listings by a person ---- */
+function parseCsv(text) {
+  var rows = [], row = [], cell = '', q = false;
+  text = String(text).replace(/^\ufeff/, '');
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; rows.push(row); row = []; }
+    else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function productRows(text) {
+  var all = parseCsv(text), head = (all.shift() || []).map(function (h) { return h.trim().toLowerCase(); });
+  var col = function () { for (var i = 0; i < arguments.length; i++) { var n = head.indexOf(arguments[i]); if (n >= 0) return n; } return -1; };
+  var h = col('handle', 'url handle'), t = col('title'), v = col('option1 value'), k = col('variant sku', 'sku'), pr = col('variant price', 'price'), st = col('status');
+  if (h < 0 || t < 0 || k < 0 || pr < 0) throw new Error('This does not look like a Shopify product export: it needs Handle, Title, SKU and Price columns.');
+  var seen = {}, out = [];
+  all.forEach(function (r) {
+    var handle = (r[h] || '').trim(); if (!handle) return;
+    if ((r[t] || '').trim()) seen[handle] = { title: r[t].trim(), status: st >= 0 ? (r[st] || '').trim() : '' };
+    var sku = (r[k] || '').trim().replace(/^'/, ''), price = (r[pr] || '').trim();
+    if (!sku && !price) return;   // picture-only rows
+    var option = v >= 0 ? (r[v] || '').trim() : '';
+    out.push({ handle: handle, title: (seen[handle] || {}).title || handle, variant: option === 'Default Title' ? '' : option, sku: sku, price: /^\d+(\.\d+)?$/.test(price) ? price : '', status: (seen[handle] || {}).status || '' });
+  });
+  if (!out.length) throw new Error('No products were found in the file.');
+  return out;
+}
+async function loadProductFile(file) {
+  if (!file || S.busy) return;
+  S.busy = true;
+  try {
+    var rows = productRows(await file.text()), cur = (($('shopcur') && $('shopcur').value) || 'USD').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(cur)) throw new Error('Currency must be a three-letter code such as USD.');
+    if (!window.confirm('Load ' + rows.length + ' product rows from ' + file.name + ', priced in ' + cur + '?\n\nThis saves a copy in PIC. Nothing in Shopify changes.')) return;
+    await rpc('pi_load_shop_snapshot', { p: { filename: file.name, currency: cur, rows: rows } });
+    await loadAll(); toast('Products loaded', 'ok'); render();
+  } catch (e) { toast('Not loaded: ' + e.message, 'bad', 7000); }
+  finally { S.busy = false; }
+}
+function matchFor(cid) { var m = (S.data.matches || []).filter(function (x) { return x.competitor_product_id === cid; })[0]; return m && m.verdict !== 'undecided' ? m : null; }
+function variantBySku(sku) { return (S.data.variants || []).filter(function (v) { return v.sku && v.sku.toUpperCase() === String(sku).toUpperCase(); })[0]; }
+function matchState2(c) { var m = matchFor(c.id); return m ? m.verdict : 'none'; }
+/* the difference is only worked out for a price checked on the page, in our currency */
+function priceGap(c, v) {
+  var cur = ((S.data.shop || [])[0] || {}).currency;
+  if (!v || v.price == null || c.price == null) return '<span class="mu">no price to compare</span>';
+  if (!verifiedPrice(c)) return '<span class="mu">their price is not checked</span>';
+  if (c.currency !== cur) return '<span class="mu">different currency (' + esc(c.currency) + ')</span>';
+  var d = Number(v.price) - Number(c.price);
+  return d === 0 ? 'Same price' : 'Ours is ' + Math.abs(d).toFixed(2) + ' ' + esc(cur) + (d > 0 ? ' higher' : ' lower');
+}
+function vOurs() {
+  var d = S.data, sn = (d.shop || [])[0], h = errNotes() + subNav(), comps = d.comps || [], f = S.filt.mf || 'all';
+  var load = S.admin ? '<div class="pd"><div class="fr"><label class="lb" for="shopfile">Shopify product export (.csv)</label> <input type="file" id="shopfile" accept=".csv,text/csv"> <label class="lb" for="shopcur">Currency</label> <input class="in" id="shopcur" value="' + esc(sn ? sn.currency : 'USD') + '" size="4" maxlength="3" style="width:6em"></div><div class="mu sm">In Shopify: Products, then Export. PIC keeps a copy and never changes anything in Shopify.</div></div>' : '<div class="pd mu">An administrator loads the product file.</div>';
+  h += plate('Our products', '<div class="pd mu">' + (sn ? 'Using ' + esc(sn.filename) + ', loaded ' + esc(when(sn.loaded_at)) + ' (' + sn.row_count + ' product rows). Prices are as of that day.' : 'No product file has been loaded yet.') + '</div>' + load);
+  if (!sn) return h;
+  var n = { we_sell: 0, we_do_not_sell: 0, none: 0 }; comps.forEach(function (c) { n[matchState2(c)]++; });
+  var rows = comps.filter(function (c) { return f === 'all' || matchState2(c) === f; });
+  var sel = '<select class="in" id="mf" aria-label="Show">' + [['all', 'All listings (' + comps.length + ')'], ['we_sell', 'We sell it (' + n.we_sell + ')'], ['none', 'Not matched yet (' + n.none + ')'], ['we_do_not_sell', 'We do not sell it (' + n.we_do_not_sell + ')']].map(function (x) { return '<option value="' + x[0] + '"' + (f === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>';
+  h += plate('Competitor listings against our products', '<div class="bar">' + sel + '</div>' + table(['Their product', 'Their price', 'Our product', 'Our price', 'Difference', ''], rows.map(function (c) {
+    var m = matchFor(c.id), v = m && m.sku ? variantBySku(m.sku) : null;
+    var ours = !m ? '<span class="pl x">Not matched yet</span>' : m.verdict === 'we_do_not_sell' ? '<span class="pl y">We do not sell it</span>' : v ? '<b>' + esc(v.sku) + '</b><div class="mu sm">' + esc([v.product_title, v.variant_title].filter(Boolean).join(' - ')) + '</div>' : '<b>' + esc(m.sku) + '</b><div class="mu sm">no longer in the product file</div>';
+    return '<tr><td><button type="button" class="bt sm" data-comp="' + esc(c.id) + '">' + esc(c.name) + '</button><div class="mu sm">' + esc(domOf(c)) + '</div></td><td>' + compPrice(c) + '</td><td>' + ours + '</td><td>' + (v && v.price != null ? esc(Number(v.price).toFixed(2) + ' ' + sn.currency) : '-') + '</td><td>' + (v ? priceGap(c, v) : '-') + '</td><td>' + (S.admin ? '<button type="button" class="bt sm" data-match="' + esc(c.id) + '">' + (m ? 'Change' : 'Match') + '</button>' : '') + '</td></tr>';
+  }), { empty: 'No listing in this group.' }), '', rows.length);
+  return h;
+}
+/* possible matches are only a starting order for the person choosing; nothing is matched by itself */
+function candidates(c, q) {
+  var words = {};
+  linkedCars(c).concat([c.name, c.claimed_fitment]).join(' ').toUpperCase().split(/[^A-Z0-9]+/).forEach(function (w) { if (/^([ASQ]\d|RS\d|GOLF|GTI|TOUAREG|CAYENNE|PANAMERA|MACAN|ALLROAD|D\d|C\d|B\d|4M|4H)$/.test(w)) words[w] = 1; });
+  var link = c.component === 'link_rod' || c.component === 'sensor_with_link';
+  return (S.data.variants || []).filter(function (v) { return v.sku && !(link && /^TGK-LL-ADJ/i.test(v.sku)); }).map(function (v) {
+    var title = [v.product_title, v.variant_title].join(' ').toUpperCase(), why = [], score = 0;
+    if (c.part_number && v.sku.replace(/\W/g, '').toUpperCase() === c.part_number.replace(/\W/g, '').toUpperCase()) { score += 100; why.push('same part number'); }
+    var cars = Object.keys(words).filter(function (w) { return title.split(/[^A-Z0-9]+/).indexOf(w) >= 0; });
+    if (cars.length) { score += 10 * cars.length; why.push('title mentions ' + cars.join(', ')); }
+    if (/LOWERING|LINK/.test(title)) score += 1;
+    return { v: v, score: score, why: why.join('; ') };
+  }).filter(function (x) { return !q || (x.v.sku + ' ' + x.v.product_title + ' ' + (x.v.variant_title || '')).toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 25);
+}
+function candidateRows(c, q) {
+  return table(['Our product', 'Why it is near the top', ''], candidates(c, q).map(function (x) { return '<tr><td><b>' + esc(x.v.sku) + '</b><div class="mu sm">' + esc([x.v.product_title, x.v.variant_title].filter(Boolean).join(' - ')) + '</div></td><td class="sm">' + esc(x.why || '-') + '</td><td><button type="button" class="bt sm" data-setmatch="we_sell" data-sku="' + esc(x.v.sku) + '" data-cid="' + esc(c.id) + '">This one</button></td></tr>'; }), { empty: 'No product matches that search.' });
+}
+function matchDrawer(cid) {
+  var c = compById(cid); if (!c) return;
+  openDrawer('Do we sell this?', '<p><b>' + esc(c.name) + '</b><br><span class="mu sm">' + esc(domOf(c)) + (c.part_number ? ' - ' + esc(c.part_number) : '') + '</span></p><div class="fr"><button type="button" class="bt sm" data-setmatch="we_do_not_sell" data-cid="' + esc(c.id) + '">We do not sell this</button> ' + (matchFor(c.id) ? '<button type="button" class="bt sm" data-setmatch="undecided" data-cid="' + esc(c.id) + '">Back to not matched</button>' : '') + '</div><p class="mu sm">Or pick the product you sell. Check the car and the part before choosing; the order below is only a suggestion.</p><input type="search" class="in q" id="mq" data-cid="' + esc(c.id) + '" placeholder="Search our SKU or title" aria-label="Search our products"><div id="mlist">' + candidateRows(c, '') + '</div>');
+}
+async function setMatch(cid, verdict, sku) {
+  if (S.busy) return; S.busy = true;
+  try { await rpc('pi_set_shop_match', { p: { competitor_id: cid, verdict: verdict, sku: sku || null } }); S.data.matches = await api(Q.matches); closeDrawer(); render(); toast('Saved', 'ok'); }
+  catch (e) { toast('Not saved: ' + e.message, 'bad', 6000); }
+  finally { S.busy = false; }
+}
+
 function actRow(tone, label, title, sub, button, attrs) {
   return '<div class="row">' + pill(tone, label) + '<div class="t"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></div><button type="button" class="bt sm" ' + attrs + '>' + esc(button) + '</button></div>';
 }
 /* one definition of "needs attention", used by the Dashboard tile, its list, the Review badge and the Review page */
-function decisionCount(n) { return n.flagged.length + n.disputed.length + n.held.length; }
+function decisionCount(n) { return n.flagged.length + n.disputed.length + n.held.length + changes().length; }
+function changes() { return S.data.changes || []; }
 function attention() {
   var d = S.data, n = needsLook(), out = [];
   n.flagged.forEach(function (p) { out.push(actRow('r', 'Check', 'Part number ' + p.number + ' is flagged NEEDS REVIEW', partReview(p.number), 'Open part', 'data-cat="' + esc(p.id) + '"')); });
   n.disputed.forEach(function (c) { out.push(actRow('r', 'Disputed', c.name || 'Competitor listing', 'This listing is manually disputed. Do not rely on it.', 'Open listing', 'data-comp="' + esc(c.id) + '"')); });
+  if (changes().length) out.push(actRow('y', 'Changed', plural(changes().length, 'changed value') + ' waiting for you', 'Research found something different from what is saved. Nothing was replaced.', 'See them', 'data-view="review"'));
   if (n.held.length) out.push(actRow('y', 'Held', plural(n.held.length, 'listing') + ' held back', 'Not saved as products until someone has looked at them.', 'See them', 'data-view="review"'));
   return out;
 }
@@ -646,7 +802,8 @@ function turnedAway(list, title) {
 }
 function vReview() {
   var n = needsLook(), h = errNotes();
-  h += '<div class="cd"><div class="pd"><div class="note"><b>This page is for looking, not deciding.</b> Signing off or turning down a record is not available in PIC yet. Opening an item changes nothing.</div></div></div>';
+  h += '<div class="cd"><div class="pd"><div class="note">' + (S.histOn ? '<b>The one decision here is about changed values.</b> Accept replaces the saved value; Keep leaves it. Both are kept in the history. Everything else on this page is for looking only.' : '<b>This page is for looking, not deciding.</b> Signing off or turning down a record is not available in PIC yet. Opening an item changes nothing.') + '</div></div></div>';
+  if (S.histOn) h += changesPlate();
   h += plate('Flagged part numbers', n.flagged.length ? n.flagged.map(function (p) { return actRow('r', 'NEEDS REVIEW', p.number, partReview(p.number), 'Open part', 'data-cat="' + esc(p.id) + '"'); }).join('') : '<div class="pd mu">None.</div>', '', n.flagged.length);
   h += plate('Disputed competitor listings', n.disputed.length ? n.disputed.map(function (c) { return actRow('r', 'Disputed', c.name || 'Competitor listing', domOf(c) || 'no web address', 'Open listing', 'data-comp="' + esc(c.id) + '"'); }).join('') : '<div class="pd mu">None.</div>', '', n.disputed.length);
   h += plate('Listings held back', table(['Listing', 'Page', 'Why held'], n.held.map(function (x) { return '<tr><td>' + esc(x.payload && x.payload.name) + '</td><td>' + link(x.payload && x.payload.url) + '</td><td>' + esc(x.match_reason) + '</td></tr>'; }), { empty: 'None.' }), '', n.held.length);
@@ -1009,7 +1166,7 @@ function vComp() {
     sel('ck', f.ck, [['all', 'All types'], ['link_rod', 'Lowering links'], ['sensor_with_link', 'Sensor assemblies'], ['unknown', 'Unknown type'], ['none', 'Not classified (older records)']]) +
     sel('cv', f.cv, [['all', 'Any price'], ['verified', 'Price checked on the page'], ['unverified', 'Price not checked']]) + '</div>';
   var ds = {}; compsFor(vid).forEach(function (c) { if (verifiedPrice(c) && c.component === 'link_rod') ds[domOf(c)] = 1; });
-  var h = errNotes();
+  var h = errNotes() + subNav();
   h += plate('Competitor listings - ' + (v ? vehLabel(v) : 'all cars'), bar + '<div class="pd mu">"Seller says" is the seller\'s own wording. "Fit we could confirm" is only filled in when the page names the car next to the product.</div>' +
     table(['Product', 'Seller', 'Price as listed', 'Seller says it fits', 'Fit we could confirm', 'How sure', 'Page'], rows.map(function (c) {
       var cars = linkedCars(c);
@@ -1062,7 +1219,7 @@ function vOpp() {
 }
 
 /* ------------------------------------------------------------------ shell, login, routing */
-var VIEWS = { overview: vOverview, vehicles: vVehicles, parts: vParts, research: vResearch, xref: vXref, comp: vComp, opp: vOpp, review: vReview };
+var VIEWS = { overview: vOverview, vehicles: vVehicles, parts: vParts, research: vResearch, xref: vXref, comp: vComp, opp: vOpp, review: vReview, ours: vOurs };
 function paintChrome() {
   $('ver').textContent = PIC_VERSION;
   $('who').textContent = S.sess ? (S.sess.email || '').split('@')[0] + (S.admin ? ' (admin)' : '') : 'not signed in';
@@ -1091,7 +1248,7 @@ function updatePoll() {
 }
 function stopPoll() { if (S.poll) { clearInterval(S.poll); S.poll = null; } }
 async function refreshLive() {
-  try { var k = ['projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'capps', 'items', 'cover', 'opps', 'oppv', 'xrefs', 'xev', 'xevd', 'pnums', 'specs', 'vehicles', 'disputes', 'reviews', 'fixes', 'holds', 'holdDecisions']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
+  try { var k = ['changes', 'projects', 'progress', 'jobs', 'steps', 'logs', 'parts', 'comps', 'capps', 'items', 'cover', 'opps', 'oppv', 'xrefs', 'xev', 'xevd', 'pnums', 'specs', 'vehicles', 'disputes', 'reviews', 'fixes', 'holds', 'holdDecisions']; await Promise.all(k.map(function (x) { return api(Q[x]).then(function (v) { S.data[x] = v || []; }); })); if (!$('drawer').classList.contains('on') && !/^(INPUT|SELECT)$/.test((document.activeElement || {}).tagName || '')) render(); else updatePoll(); } catch (e) {}
 }
 async function boot() {
   renderShell();
@@ -1131,7 +1288,7 @@ async function startJob() {
 }
 
 document.addEventListener('click', function (e) {
-  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],[data-measure],[data-await],[data-car],[data-oppveh],[data-allcars],#jobsall,#newres,#rj-go,#dclose,#shade') : null; if (!t) return;
+  var t = e.target.closest ? e.target.closest('[data-view],[data-veh],[data-part],[data-cat],[data-xpart],[data-xcand],[data-xpair],[data-comp-class],[data-more],[data-job],[data-cancel],[data-comp],[data-measure],[data-await],[data-car],[data-oppveh],[data-accept],[data-keep],[data-match],[data-setmatch],[data-allcars],#jobsall,#newres,#rj-go,#dclose,#shade') : null; if (!t) return;
   if (t.dataset.view) { if (t.dataset.view === 'research') S.sel.job = null; if (t.dataset.view === 'comp' && t.closest('#pathbar')) S.filt.cveh = S.sel.veh || ''; S.view = t.dataset.view; closeDrawer(); render(); $('main').scrollTop = 0; }
   else if (t.dataset.car) { S.sel.veh = t.dataset.car; S.sel.xpart = null; S.sel.xcand = null; S.view = 'vehicles'; render(); $('main').scrollTop = 0; }
   else if (t.dataset.oppveh) { S.sel.veh = t.dataset.oppveh; S.view = 'opp'; render(); $('main').scrollTop = 0; }
@@ -1139,6 +1296,10 @@ document.addEventListener('click', function (e) {
   else if (t.dataset.cancel) { if (window.confirm('Cancel this job?')) rpc('pi_cancel_job', { p_job: t.dataset.cancel }).then(function () { toast('Cancel requested', 'ok'); return refreshLive(); }, function (er) { toast('Could not cancel: ' + er.message, 'bad'); }); }
   else if (t.dataset.job) { S.sel.job = t.dataset.job; S.view = 'research'; render(); $('main').scrollTop = 0; }
   else if (t.dataset.veh) { S.sel.veh = t.dataset.veh; S.sel.xpart = null; S.sel.xcand = null; render(); }
+  else if (t.dataset.accept) decideChange(t.dataset.accept, 'accept');
+  else if (t.dataset.keep) decideChange(t.dataset.keep, 'keep');
+  else if (t.dataset.match) matchDrawer(t.dataset.match);
+  else if (t.dataset.setmatch) setMatch(t.dataset.cid, t.dataset.setmatch, t.dataset.sku);
   else if (t.dataset.part) partDetail(t.dataset.part);
   else if (t.dataset.comp) compDetail(t.dataset.comp);
   else if (t.dataset.cat) catalogDetail(t.dataset.cat);
@@ -1156,12 +1317,15 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('input', function (e) {
   var id = e.target.id, c = e.target;
+  if (id === 'mq') { var mc = compById(c.getAttribute('data-cid')); if (mc) $('mlist').innerHTML = candidateRows(mc, c.value.toLowerCase().trim()); return; }
   if (id === 'vq' || id === 'pq' || id === 'cq' || id === 'vy') { S.filt[id] = c.value; var pos = c.selectionStart; render(); var n = $(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } }
 });
 document.addEventListener('change', function (e) {
   var ci = e.target.id, cv = e.target.value, fm = { pc: 'pc', pf: 'pf', pk: 'pk', ck: 'ck', cv: 'cv', vmake: 'vmake' };
   if (fm[ci]) { S.filt[fm[ci]] = cv; render(); }
   if (ci === 'csel') { S.filt.cveh = cv; render(); return; }
+  if (ci === 'mf') { S.filt.mf = cv; render(); return; }
+  if (ci === 'shopfile') { loadProductFile(e.target.files && e.target.files[0]); return; }
   if (ci === 'vsel') { S.sel.veh = cv; S.sel.xpart = null; S.sel.xcand = null; render(); }
   if (ci === 'xother') { S.sel.xcand = cv || null; render(); }
 });
