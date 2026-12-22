@@ -113,12 +113,16 @@ def open_app(p, data, viewport=(1360, 860), admin=True, mode='normal', token=Non
     return br, fr, st
 INSIDE = {'vehicles': 'parts', 'xref': 'parts', 'opp': 'overview'}
 def tab(pg, v):
-    pg.click(f'button.tab[data-view="{INSIDE.get(v, v)}"]')
-    if v in INSIDE: pg.click(f'button.sub[data-view="{v}"]')
+    if v == 'opp':   # reached from a car: go to the car page and use its path bar, which keeps the chosen car
+        pg.click('button.tab[data-view="parts"]'); pg.click('button.sub[data-view="vehicles"]'); pg.click('#pathbar button[data-view="opp"]')
+    else:
+        pg.click(f'button.tab[data-view="{INSIDE.get(v, v)}"]')
+        if v in INSIDE: pg.click(f'button.sub[data-view="{v}"]')
     pg.wait_for_timeout(60)
 def pick(pg, label):
-    val = pg.evaluate("(l)=>{var o=[].slice.call(document.querySelectorAll('#vsel option')).filter(function(x){return x.textContent.indexOf(l)>=0})[0];return o?o.value:null}", label)
-    pg.select_option('#vsel', val if val is not None else ''); pg.wait_for_timeout(60)
+    sid = '#csel' if pg.evaluate("!!document.querySelector('#csel')") else '#vsel'   # Competitors keeps its own car filter
+    val = pg.evaluate("(a)=>{var o=[].slice.call(document.querySelectorAll(a[0]+' option')).filter(function(x){return x.textContent.indexOf(a[1])>=0})[0];return o?o.value:null}", [sid, label])
+    pg.select_option(sid, val if val is not None else ''); pg.wait_for_timeout(60)
 def shot(pg, n): (pg.page if hasattr(pg, 'page') and not callable(pg.page) else pg).screenshot(path=f'{SHOTS}/{n}.png')
 def txt(pg): return pg.text_content('#view')
 
@@ -190,7 +194,7 @@ with sync_playwright() as p:
     # selection controls everything
     pick(pg, 'Q7'); tab(pg, 'vehicles'); t = txt(pg)
     ok('REAL: Q7 detail lists components, OEM numbers and missing/incomplete research', 'Components found' in t and 'OEM part numbers' in t and 'Missing or incomplete research' in t and 'unknown component class' in t)
-    ok('REAL: gaps flag that no page confirms fit and that nothing was read on a page', 'no page that confirms fit' in t and 'could actually read' in t)
+    ok('REAL: gaps flag that no page confirms fit and that nothing was read on a page', 'no page that confirms fit' in t and 'could be opened and read' in t)
     ok('REAL: research history and job status are shown', 'Research history' in t and 'Latest research job' in t)
     shot(pg, 'pp_01_vehicle_q7_real')
     tab(pg, 'parts'); rowsQ7 = pg.locator('tbody tr.click').count(); pick(pg, 'A8'); rowsA8 = pg.locator('tbody tr.click').count(); pick(pg, 'All vehicles'); rowsAll = pg.locator('tbody tr.click').count()
@@ -220,7 +224,7 @@ with sync_playwright() as p:
     ok('REAL: 55 threshold and three-site rule stated, nothing lowered', 'never lowered' in o and 'at least 55' in o)
     shot(pg, 'pp_04_opp_real')
     # research prefill + start
-    tab(pg, 'vehicles'); pg.click('[data-more]'); pg.wait_for_selector('#rj-model')
+    tab(pg, 'vehicles'); pick(pg, 'Q7'); pg.click('[data-more]'); pg.wait_for_selector('#rj-model')
     ok('REAL: "Start additional research" prefills the form from the selected vehicle', pg.input_value('#rj-model') == 'Q7' and pg.input_value('#rj-make') == 'Audi' and pg.input_value('#rj-yf') == '2016')
     pg.fill('#rj-chassis', '4M'); pg.fill('#rj-ref', '120'); pg.fill('#rj-cx', '40'); pg.click('#rj-go'); pg.wait_for_timeout(300)
     body = (st['posts'][0] if st['posts'] else {}).get('p', {})   # the database function takes ONE json argument named p: an unwrapped body must fail this test
@@ -252,7 +256,7 @@ with sync_playwright() as p:
     ok('MOCK: confirmed pair shows administrator verification and its source evidence', 'Confirmed: an administrator verified' in x and 'Supporting quote' in x and 'oem.example' in x)
     pg.click('[data-xcand="aaaaaaaa-0000-0000-0000-000000000004"]'); pg.wait_for_timeout(80); ok('MOCK: rejected pair is shown as rejected', 'Rejected: the stored relation says these parts are not compatible' in pg.text_content('#view'))
     # competitors
-    tab(pg, 'comp'); rows = pg.inner_text('tbody')
+    tab(pg, 'comp'); pick(pg, 'Q7'); rows = pg.inner_text('tbody')
     ok('MOCK: Q7 competitor list = the one real link with a verified price and fit; sensors are not listed for the vehicle', pg.locator('tbody tr.click').count() == 1 and 'Racingline' in rows and 'verified' in rows and 'Lowering link' in rows)
     pick(pg, 'All vehicles'); pg.select_option('#ck', 'sensor_with_link'); pg.wait_for_timeout(60); r2 = pg.inner_text('tbody')
     ok('MOCK: sensor assemblies are separated, show no price and are marked restricted by type', pg.locator('tbody tr.click').count() == 1 and 'Sensor with link' in r2 and 'no price' in r2)

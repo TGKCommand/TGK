@@ -26,7 +26,9 @@ with sync_playwright() as p:
     pg.fill('#pq', 'zzzz-nothing'); pg.wait_for_timeout(80); ok('SEARCH: no match says so', 'No saved part matches' in txt(pg) and 'No saved competitor listing matches' in txt(pg))
     pg.fill('#pq', '')
     # competitors
-    tab(pg, 'comp'); t = txt(pg)
+    tab(pg, 'comp'); ok('COMP: opens on all cars even after a car was chosen elsewhere', pg.input_value('#csel') == '' and pg.locator('#view tbody tr[data-comp]').count() == len(D['comps']))
+    pick(pg, 'Q7'); t = txt(pg)
+    ok('COMP: the other listings start folded away', pg.locator('#others').count() == 1 and not pg.is_visible('#others .row >> nth=0'))
     head = pg.locator('#view thead th').all_inner_texts()
     ok('COMP: seller claim and confirmed fit are separate columns', [h.lower() for h in head].count('seller says it fits') == 1 and [h.lower() for h in head].count('fit we could confirm') == 1, head)
     ok('COMP: listings not confirmed for the car are shown apart, not hidden', 'Not confirmed for this car' in t and pg.locator('#view .row[data-comp]').count() == len(D['comps']) - pg.locator('#view tbody tr[data-comp]').count())
@@ -41,6 +43,13 @@ with sync_playwright() as p:
     ok('RESEARCH: technical details are folded away until asked for', not pg.is_visible('#tech table >> nth=0') and pg.is_visible('#tech summary'))
     pg.click('#tech summary'); pg.wait_for_timeout(80); ok('RESEARCH: and open on request', pg.is_visible('#tech table >> nth=0'))
     pg.evaluate('render()'); ok('RESEARCH: they stay open when the screen refreshes', pg.is_visible('#tech table >> nth=0'))
+    ok('RESEARCH: a result stands alone, with a way back', pg.locator('#rj-go').count() == 0 and pg.locator('#newres').count() == 1)
+    pg.click('#newres'); pg.wait_for_timeout(80); ok('RESEARCH: and the form comes back', pg.locator('#rj-go').count() == 1)
+    # counts agree
+    tab(pg, 'overview'); n = pg.locator('#view .two3 .ch .n').inner_text().strip(); kp = pg.locator('.kp > div[data-view="review"] .kv').inner_text().strip()
+    badge = pg.locator('button.tab[data-view="review"] .ct'); b = badge.inner_text().strip() if badge.count() else '0'
+    ok('COUNTS: tile, list and Review badge agree', n == kp == b, (n, kp, b))
+    ok('WORDING: no internal wording or UTC times on the dashboard', not any(w in txt(pg) for w in ['UTC', 'sensor_with_link', 'source_url', 'Phase6']))
     # review
     tab(pg, 'review'); t = txt(pg)
     ok('REVIEW AREA: says it cannot decide anything', 'not available in PIC yet' in t and '4G0412019A' in t)
