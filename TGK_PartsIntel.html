@@ -362,7 +362,11 @@ function kindLabel(k) { return k === 'oem' ? 'OEM' : k === 'aftermarket' ? 'Afte
 function vparts(vid) { return (S.data.parts || []).filter(function (p) { return !vid || p.vehicle_id === vid; }); }
 function sameVeh(v) { return v ? vehLabel(v) : 'all vehicles'; }
 function domOf(c) { return (c.src && c.src.domain) || (String(c.url || '').match(/^https?:\/\/(?:www\.)?([^\/?#]+)/i) || [])[1] || ''; }
-function verifiedPrice(c) { return c.price != null && c.basis === 'full_page' && !!c.ev && ['ai_summary', 'platform_inference', 'manual_note'].indexOf(c.ev.evidence_type) < 0; }
+// Marketplace listings are written by the seller: shown as unverified leads, whatever an older record says. Display only; nothing stored is changed.
+var MARKET_RE = /(^|\.)(amazon|ebay|aliexpress|alibaba|temu|etsy|walmart|mercadolibre|mercadolivre|allegro|otomoto)\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/i;
+function isMarket(u) { return MARKET_RE.test(String(u || '').toLowerCase().replace(/^https?:\/\//, '').split(/[\/?#]/)[0]); }
+function marketBox(u) { return isMarket(u) ? box('warn', '<div><b>Unverified lead: marketplace listing.</b> It is not evidence of an OEM specification, component type, fitment or price. The link is kept for research.</div>') : ''; }
+function verifiedPrice(c) { return !isMarket(c.url || domOf(c)) && c.price != null && c.basis === 'full_page' && !!c.ev && ['ai_summary', 'platform_inference', 'manual_note'].indexOf(c.ev.evidence_type) < 0; }
 function compsFor(vid) { var ids = {}; (S.data.capps || []).forEach(function (a) { if (!vid || a.vehicle_id === vid) ids[a.competitor_product_id] = 1; }); return (S.data.comps || []).filter(function (c) { return ids[c.id]; }); }
 function xrefsFor(vid) { var pn = {}; vparts(vid).forEach(function (p) { if (p.part) pn[p.part.id] = 1; }); return (S.data.xrefs || []).filter(function (r) { return r.l && r.r && (pn[r.l.id] || pn[r.r.id]); }); }
 function evCount(rid) { return (S.data.xev || []).filter(function (e) { return e.crossref_id === rid && e.stance === 'supports'; }).length; }
@@ -419,11 +423,11 @@ function whyStatus(vp) {
 }
 function evDetail(ev) {
   if (!ev) return emptyBox('No evidence record is attached.');
-  var b = evidenceBasis(ev), x = ev.extracted || {}, h = box(b.c, '<div>' + esc(b.t) + '</div>');
+  var b = evidenceBasis(ev), x = ev.extracted || {}, h = marketBox(ev.src && (ev.src.url || ev.src.domain)) + box(b.c, '<div>' + esc(b.t) + '</div>');
   h += kv([['Evidence type', ev.evidence_type], ['Confidence', ev.confidence + ' / 100'], ['Retrieved', when(x.retrieved_at || ev.retrieved_at)], ['Claim', ev.claim]]);
   h += sec('Supporting quote (as the model gave it)') + (ev.quote ? '<div class="note">' + esc(ev.quote) + '</div>' : '<p class="mu">No supporting quote was stored.</p>');
   if (x.passage) h += sec('Passage found on the fetched page') + '<div class="note">' + esc(x.passage) + '</div>';
-  if (ev.src) h += sec('Source') + kv([['Page title', x.page_title || ev.src.title], ['Domain', ev.src.domain], ['Source type', ev.src.source_type], ['URL', link(ev.src.url), 1], ['HTTP status', ev.src.http_status == null ? 'page text was not fetched' : ev.src.http_status]]);
+  if (ev.src) h += sec('Source') + kv([['Page title', x.page_title || ev.src.title], ['Domain', ev.src.domain], ['Source type', isMarket(ev.src.url || ev.src.domain) ? 'Unverified lead (marketplace)' : ev.src.source_type], ['URL', link(ev.src.url), 1], ['HTTP status', ev.src.http_status == null ? 'page text was not fetched' : ev.src.http_status]]);
   if (x.applicability) h += sec('Fit for the target vehicle') + kv([['Result', applTag(x.applicability), 1], ['Why', x.applicability_reason], ['Passage', x.applicability_passage]]);
   return h;
 }
@@ -709,9 +713,9 @@ function lookupPlate(o) {
   var miss = (o.not_established || []).length ? '<div class="pd">' + box('bad', '<div><b>Not established</b><br>' + o.not_established.map(esc).join('<br>') + '</div>') + '</div>' : '';
   return plate('Known part number ' + o.number, '<div class="pd mu">Research notes only. Nothing here changes a part, its classification, fitment or confidence. Searched as: ' + esc((o.searched_as || []).join(', ')) + '</div>' + reviewBox(o.number) + miss +
     table(['Source', 'Type', 'Called', 'Stated on the page', 'Exact quote'], (o.lookup || []).map(function (f) {
-      var t = TIER[f.tier] || ['x', f.tier];
-      var facts = [].concat((f.applications || []).length ? ['Fits: ' + f.applications.join(', ')] : [], Object.keys(f.dimensions || {}).map(function (k) { return k + ': ' + f.dimensions[k]; }), (f.related_numbers || []).length ? ['Related numbers: ' + f.related_numbers.join(', ')] : [], f.about === 'headlight_leveling' ? ['Headlight leveling page'] : []);
-      return '<tr><td>' + link(f.url, f.domain) + '</td><td>' + pill(t[0], t[1]) + '</td><td>' + esc(f.designation || '-') + '</td><td>' + (facts.length ? facts.map(esc).join('<br>') : '<span class="mu">nothing further</span>') + '</td><td>' + esc(f.quote) + (f.quote_on_page ? '' : '<div class="mu sm">Quote not confirmed on the page itself.</div>') + '</td></tr>';
+      var mk = isMarket(f.url || f.domain), t = mk ? TIER.search_lead : TIER[f.tier] || ['x', f.tier];
+      var facts = [].concat(!mk && (f.applications || []).length ? ['Fits: ' + f.applications.join(', ')] : [], Object.keys((!mk && f.dimensions) || {}).map(function (k) { return k + ': ' + f.dimensions[k]; }), (f.related_numbers || []).length ? ['Related numbers: ' + f.related_numbers.join(', ')] : [], f.about === 'headlight_leveling' ? ['Headlight leveling page'] : []);
+      return '<tr><td>' + link(f.url, f.domain) + '</td><td>' + pill(t[0], t[1]) + (mk ? '<div class="mu sm">Marketplace listing</div>' : '') + '</td><td>' + esc(f.designation || '-') + '</td><td>' + (facts.length ? facts.map(esc).join('<br>') : '<span class="mu">nothing further</span>') + '</td><td>' + esc(f.quote) + (f.quote_on_page ? '' : '<div class="mu sm">Quote not confirmed on the page itself.</div>') + '</td></tr>';
     }), { empty: 'No source quoted this number.' }), '', (o.lookup || []).length);
 }
 function jobDetail(p) {
@@ -794,7 +798,7 @@ function vComp() {
   var ds = {}; compsFor(vid).forEach(function (c) { if (verifiedPrice(c) && c.component === 'link_rod') ds[domOf(c)] = 1; });
   h += plate('Competitor products - ' + sameVeh(vById(vid)), bar + table(['Brand', 'Product', 'Part number', 'Type', 'Price', 'Fit for vehicle', 'Evidence', 'Source'], rows.map(function (c) {
     var fit = apps.filter(function (a) { return a.competitor_product_id === c.id; }).map(function (a) { return vehLabel(vById(a.vehicle_id)); });
-    return '<tr class="click" data-comp="' + esc(c.id) + '"><td>' + esc(c.mfr && c.mfr.name) + '</td><td>' + esc(c.name) + '</td><td class="mono">' + esc(c.part_number) + '</td><td>' + compTag(c.component) + '</td><td>' + (c.price != null ? esc(c.price + ' ' + (c.currency || '')) + '<div class="mu sm">' + esc(when(c.price_observed_at)) + '</div>' + (verifiedPrice(c) ? pill('g', 'verified') : pill('y', 'unverified')) : pill('x', 'no price')) + '</td><td>' + (fit.length ? esc(fit.join(', ')) : applTag(c.applicability)) + '</td><td>' + basisTag(c.basis) + '</td><td>' + link(c.url || (c.src && c.src.url), domOf(c) || 'link') + '</td></tr>';
+    return '<tr class="click" data-comp="' + esc(c.id) + '"><td>' + esc(c.mfr && c.mfr.name) + '</td><td>' + esc(c.name) + (isMarket(c.url || domOf(c)) ? '<div>' + pill('y', 'Unverified lead') + '</div>' : '') + '</td><td class="mono">' + esc(c.part_number) + '</td><td>' + compTag(c.component) + '</td><td>' + (c.price != null ? esc(c.price + ' ' + (c.currency || '')) + '<div class="mu sm">' + esc(when(c.price_observed_at)) + '</div>' + (verifiedPrice(c) ? pill('g', 'verified') : pill('y', 'unverified')) : pill('x', 'no price')) + '</td><td>' + (fit.length ? esc(fit.join(', ')) : applTag(c.applicability)) + '</td><td>' + basisTag(c.basis) + '</td><td>' + link(c.url || (c.src && c.src.url), domOf(c) || 'link') + '</td></tr>';
   }), { empty: (d.comps || []).length ? 'No product matches these filters.' : 'No competitor products stored yet.' }), '', rows.length);
   h += '<div class="cd"><div class="pd mu">For ' + esc(sameVeh(vById(vid))) + ': ' + compsFor(vid).length + ' confirmed competitor link(s), verified prices from ' + Object.keys(ds).length + ' distinct site(s). Scoring needs three verified prices from three different external sites.</div></div>';
   return h;

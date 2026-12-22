@@ -206,7 +206,7 @@ with sync_playwright() as p:
     shot(pg, 'pp_03_xref_real')
     # competitors
     tab(pg, 'comp'); pick(pg, 'All vehicles'); 
-    ok('REAL: all 9 stored competitor rows show as not classified (older records), none as verified', pg.locator('tbody tr.click').count() == 9 and 'verified' not in pg.inner_text('tbody').replace('unverified', ''))
+    ok('REAL: all 9 stored competitor rows show as not classified (older records), none as verified', pg.locator('tbody tr.click').count() == 9 and 'verified' not in pg.inner_text('tbody').lower().replace('unverified', ''))
     pick(pg, 'Q7'); ok('REAL: selecting a vehicle hides competitors not linked to it', pg.locator('tbody tr.click').count() == 0)
     # opportunities
     tab(pg, 'opp'); o = txt(pg)

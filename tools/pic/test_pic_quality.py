@@ -55,4 +55,18 @@ with sync_playwright() as p:
     ok('MEAS: a refused save says so and records nothing', 'Could not save' in pg.text_content(f'#ms-msg-{REC}') and not d['meas']); br.close()
     d, v = fixtures(); br, pg, st = open_vehicle(p, d, v, mode='nomeas'); t = pg.text_content('#view')
     ok('MEAS: without the table the controls are hidden and no error is shown', pg.locator('[data-measure]').count() == 0 and 'could not be read' not in t and 'Rod specs' in t); br.close()
+with sync_playwright() as p:
+    d, v = fixtures()
+    s = [x for x in d['steps'] if x['id'] == 's-look'][0]
+    base = dict(s['output']['lookup'][0])
+    base.update(url='https://www.amazon.com/dp/B0X', domain='amazon.com', tier='independent_catalog', quote='PALPAL-OE PART NO.: 4H0941285G Height sensor', applications=['Compatible with auto cars'], dimensions={'length_mm': 92})
+    s['output']['lookup'].append(base)
+    br, pg, st = open_app(p, d); tab(pg, 'research'); pg.evaluate("S.sel.veh=''; S.sel.job='11111111-0000-0000-0000-00000000000a'; render()"); pg.wait_for_timeout(150)
+    row = pg.locator('tr', has=pg.locator('a', has_text='amazon.com')).first.text_content()
+    ok('MARKET: an older Amazon note shows as an unverified lead', 'Unverified lead' in row and 'Independent catalog' not in row, row)
+    ok('MARKET: its applications and dimensions are not shown as facts', 'Compatible with auto cars' not in row and 'length_mm' not in row, row)
+    ok('MARKET: the link and quote are kept', 'PALPAL-OE' in row and pg.locator('a[href="https://www.amazon.com/dp/B0X"]').count() > 0)
+    ok('MARKET: a priced marketplace listing is never a verified price', pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://www.amazon.com/dp/1',ev:{evidence_type:'retailer'}})") is False and pg.evaluate("verifiedPrice({price:20,basis:'full_page',url:'https://shop.example.com/1',ev:{evidence_type:'retailer'}})") is True)
+    pg.locator('.cd', has=pg.locator('.ch', has_text='Known part number')).last.screenshot(path=f'{SHOTS}/q_market.png')
+    ok('MARKET: no script errors', not st['errs'], st['errs']); br.close()
 print(f'\n{len(res)} checks, {len(fail)} failed'); sys.exit(1 if fail else 0)
