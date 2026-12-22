@@ -300,7 +300,7 @@ var Q = {
   legacy: 'pi_legacy_records?select=id,target_id,payload&tool=eq.lowering_link&limit=500',
   meas: 'pi_rod_measurements?select=*&order=seq&limit=5000',
   disputes: 'pi_competitor_disputes?select=*&limit=500',
-  reviews: 'pi_competitor_reviews?select=*&limit=500',
+  reviews: 'pi_competitor_dispute_status?select=dispute_id,component&limit=500',
   fixes: 'pi_evidence?select=id,claim,extracted,retrieved_at&evidence_type=eq.manual_note&extracted-%3E%3Ecorrection_of=not.is.null&order=id&limit=500',
   holds: 'pi_competitor_holds?select=id,matched_competitor_id,match_reason,payload,created_at&limit=500',
   holdDecisions: 'pi_competitor_hold_decisions?select=hold_id,decision&limit=500'
@@ -313,7 +313,7 @@ async function loadAll() {
   /* a database without the measurement table yet: the measurement controls stay hidden, nothing else changes */
   S.measOn = !errs.meas; if (errs.meas && /pi_rod_measurements/.test(errs.meas)) delete errs.meas;
   /* a database without the dispute tables yet: no dispute is shown and no error */
-  ['disputes', 'reviews', 'holds', 'holdDecisions'].forEach(function (k) { if (errs[k] && /pi_competitor_(disputes|reviews|holds|hold_decisions)/.test(errs[k])) delete errs[k]; });
+  ['disputes', 'reviews', 'holds', 'holdDecisions'].forEach(function (k) { if (errs[k] && /pi_competitor_(disputes|dispute_status|holds|hold_decisions)/.test(errs[k])) delete errs[k]; });
   S.data = out; S.errs = errs; S.loaded = true;
   if (S.sel.veh === null && (out.vehicles || []).length) S.sel.veh = out.vehicles[0].id;
   try { S.admin = (await rpc('pi_is_admin')) === true; } catch (e) { S.admin = false; }
