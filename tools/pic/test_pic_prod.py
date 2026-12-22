@@ -79,6 +79,8 @@ def serve_inner(data, state, mode='normal'):
         m = re.match(r'/rest/v1/(pi_[a-z_]+)', path); tbl = m.group(1) if m else ''
         key = {'pi_vehicles': 'vehicles', 'pi_vehicle_parts': 'parts', 'pi_part_numbers': 'pnums', 'pi_component_specs': 'specs', 'pi_crossrefs': 'xrefs', 'pi_crossref_evidence': 'xevd' if 'ev:pi_evidence' in u or 'ev%3Api_evidence' in u else 'xev', 'pi_competitor_products': 'comps', 'pi_competitor_disputes': 'disputes', 'pi_competitor_dispute_status': 'reviews', 'pi_competitor_holds': 'holds', 'pi_competitor_hold_decisions': 'holdDecisions', 'pi_evidence': 'fixes', 'pi_competitor_applications': 'capps',
                'pi_opportunities': 'opps', 'pi_opportunity_vehicles': 'oppv', 'pi_projects': 'projects', 'pi_job_progress': 'progress', 'pi_jobs': 'jobs', 'pi_job_steps': 'steps', 'pi_project_items': 'items', 'pi_research_coverage': 'cover', 'pi_job_log': 'logs', 'pi_trusted_domains': 'trusted', 'pi_legacy_records': 'legacy', 'pi_rod_measurements': 'meas'}.get(tbl)
+        if mode == 'nodisp' and tbl in ('pi_competitor_disputes', 'pi_competitor_dispute_status', 'pi_competitor_holds', 'pi_competitor_hold_decisions'):
+            return route.fulfill(status=404, content_type='application/json', body=json.dumps({'message': "Could not find the table 'public.%s' in the schema cache" % tbl}))
         if mode == 'err' and tbl == 'pi_competitor_products': return route.fulfill(status=403, content_type='application/json', body=json.dumps({'message': 'permission denied for table pi_competitor_products'}))
         return route.fulfill(content_type='application/json', body=json.dumps(data.get(key, [])))
     return handler
@@ -109,7 +111,11 @@ def open_app(p, data, viewport=(1360, 860), admin=True, mode='normal', token=Non
     page.goto(CCO + '/cc.html'); fr = page.frame_locator('#f') and [f for f in page.frames if f != page.main_frame][0]
     if wait: fr.wait_for_selector('.kp .kv', timeout=8000)
     return br, fr, st
-def tab(pg, v): pg.click(f'button.tab[data-view="{v}"]'); pg.wait_for_timeout(60)
+INSIDE = {'vehicles': 'parts', 'xref': 'parts', 'opp': 'overview'}
+def tab(pg, v):
+    pg.click(f'button.tab[data-view="{INSIDE.get(v, v)}"]')
+    if v in INSIDE: pg.click(f'button.sub[data-view="{v}"]')
+    pg.wait_for_timeout(60)
 def pick(pg, label):
     val = pg.evaluate("(l)=>{var o=[].slice.call(document.querySelectorAll('#vsel option')).filter(function(x){return x.textContent.indexOf(l)>=0})[0];return o?o.value:null}", label)
     pg.select_option('#vsel', val if val is not None else ''); pg.wait_for_timeout(60)
@@ -266,7 +272,7 @@ with sync_playwright() as p:
 
     # ============================================================ permissions, errors, safety, mobile
     br, pg, st = open_app(p, R, admin=False)
-    ok('staff (non-admin) session: read-only UI works and is not labelled admin', '(admin)' not in pg.inner_text('#who') and pg.locator('button.tab').count() == 7); br.close()
+    ok('staff (non-admin) session: read-only UI works and is not labelled admin', '(admin)' not in pg.inner_text('#who') and pg.locator('button.tab').count() == 5); br.close()
     # super_user: the database says pi_is_admin = true for super_user, so the tool shows the administrator view
     SU = jwt(PROD_REF); br, pg, st = open_app(p, R, token=SU); st['page'].evaluate("window.frames[0].postMessage({source:'TGK_CC',type:'AUTH_TOKEN',access_token:window.__TOK,email:'super@tgkmotorsport.com'},'*')"); pg.wait_for_timeout(300)
     ok('PERMS: super_user (database reports admin) is shown with the admin label', 'super (admin)' in pg.inner_text('#who') or 'jon (admin)' in pg.inner_text('#who'), pg.inner_text('#who')); br.close()
@@ -274,15 +280,15 @@ with sync_playwright() as p:
     br, pg, st = open_app(p, R, admin=False, mode='nostart'); tab(pg, 'research'); pg.fill('#rj-make', 'Audi'); pg.fill('#rj-model', 'A6'); pg.click('#rj-go'); pg.wait_for_timeout(400)
     ok('PERMS: staff start-research denied by the database is reported, not shown as started', 'Could not start' in pg.text_content('#rj-msg') and len(st['posts']) == 0, pg.text_content('#rj-msg'))
     ok('PERMS: staff sees no verification or approve control anywhere', not any(re.search('approve|verif|reject', b, re.I) for b in pg.locator('button, [role=button], input[type=submit]').all_inner_texts()))
-    for v in ['overview', 'vehicles', 'parts', 'research', 'xref', 'comp', 'opp']:
+    for v in ['overview', 'vehicles', 'parts', 'research', 'xref', 'comp', 'opp', 'review']:
         tab(pg, v); assert pg.locator('#view').inner_text()
-    ok('PERMS: staff can open all seven sections', True); br.close()
+    ok('PERMS: staff can open all five areas and the pages inside them', True); br.close()
     br, pg, st = open_app(p, R, mode='err'); tab(pg, 'comp'); ok('a denied table is reported, not shown as empty', 'could not be read' in pg.text_content('#view').lower() or 'Some data could not be read' in pg.text_content('#view')); br.close()
     X = with_extras(REAL); X['parts'][0]['part']['description'] = '<img src=x onerror="window.__xss=1">'; X['pnums'][0]['description'] = '<img src=x onerror="window.__xss=1">'; X['comps'][0]['name'] = '<script>window.__xss=1</script>'
     br, pg, st = open_app(p, X); tab(pg, 'parts'); pick(pg, 'All vehicles'); pg.click('tbody tr.click >> nth=0'); pg.wait_for_selector('#drawer.on'); pg.wait_for_timeout(100)
     ok('hostile text in part and competitor fields is escaped (no script ran)', pg.evaluate('window.__xss') is None); br.close()
     br, pg, st = open_app(p, M, viewport=(390, 800)); tab(pg, 'vehicles'); pick(pg, 'Q7'); allok = True; info = []
-    for v in ['vehicles', 'parts', 'research', 'xref', 'comp', 'opp']:
+    for v in ['overview', 'vehicles', 'parts', 'research', 'xref', 'comp', 'opp', 'review']:
         tab(pg, v); w = pg.evaluate('document.documentElement.scrollWidth'); info.append((v, w))
         if w > 392: allok = False
         shot(pg, f'pp_m_{v}')
