@@ -301,13 +301,15 @@ var Q = {
   meas: 'pi_rod_measurements?select=*&order=seq&limit=5000',
   disputes: 'pi_competitor_disputes?select=*&limit=500',
   reviews: 'pi_competitor_reviews?select=*&limit=500',
-  fixes: 'pi_evidence?select=id,claim,extracted,retrieved_at&evidence_type=eq.manual_note&extracted-%3E%3Ecorrection_of=not.is.null&limit=500',
+  fixes: 'pi_evidence?select=id,claim,extracted,retrieved_at&evidence_type=eq.manual_note&extracted-%3E%3Ecorrection_of=not.is.null&order=id&limit=500',
   holds: 'pi_competitor_holds?select=id,matched_competitor_id,match_reason,payload,created_at&limit=500',
   holdDecisions: 'pi_competitor_hold_decisions?select=hold_id,decision&limit=500'
 };
 async function loadAll() {
   var keys = Object.keys(Q), out = {}, errs = {};
   await Promise.all(keys.map(function (k) { return api(Q[k]).then(function (v) { out[k] = v || []; }, function (e) { errs[k] = e.message; out[k] = []; }); }));
+  /* correction notes must never drop out of view: read every page of them */
+  for (var off = 500; (out.fixes || []).length === off; off += 500) { try { out.fixes = out.fixes.concat((await api(Q.fixes + '&offset=' + off)) || []); } catch (e) { errs.fixes = e.message; break; } }
   /* a database without the measurement table yet: the measurement controls stay hidden, nothing else changes */
   S.measOn = !errs.meas; if (errs.meas && /pi_rod_measurements/.test(errs.meas)) delete errs.meas;
   /* a database without the dispute tables yet: no dispute is shown and no error */
