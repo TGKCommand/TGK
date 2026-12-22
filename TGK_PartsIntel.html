@@ -469,7 +469,7 @@ function fieldBlocks(c) {
     var x = f[k[0]] || {}, ok = x.status === 'verified' && !market;
     var label = market ? 'Unverified lead' : x.status === 'verified' ? 'Supported' : x.status === 'rejected' ? 'Rejected' : 'Not reported';
     var why = market && x.quote ? 'Page accessible - marketplace source, retained as unverified lead.' : x.reason;
-    var rows = k[0] === 'identity' ? [['Part number', x.part_number], ['Manufacturer', x.manufacturer], ['Seller', x.seller]] : k[0] === 'fitment' ? [['Fit for target vehicle', ok && x.level ? applTag(x.level) : '', 1]] : [['Price', ok ? x.amount + ' ' + x.currency : ''], ['Collected', ok ? when(x.collected_at) : ''], ['Source', link(x.url), 1]];
+    var rows = k[0] === 'identity' ? [['Part number', x.part_number], ['Part number passage', x.part_number_quote], ['Manufacturer', x.manufacturer], ['Seller', x.seller]] : k[0] === 'fitment' ? [['Fit for target vehicle', ok && x.level ? applTag(x.level) : '', 1]] : [['Price', ok ? x.amount + ' ' + x.currency : ''], ['Collected', ok ? when(x.collected_at) : ''], ['Source', link(x.url), 1]];
     return sec(k[1]) + '<div>' + pill(ok ? 'g' : x.status === 'rejected' ? 'r' : 'y', label) + (why ? ' <span class="mu">' + esc(why) + '</span>' : '') + '</div>' + (x.quote ? '<div class="note">' + esc(x.quote) + '</div>' : '') + kv(rows);
   }).join('');
 }
@@ -720,7 +720,7 @@ function vResearch() {
 }
 function showOut(o) {
   if (!o || typeof o !== 'object') return '';
-  return Object.keys(o).map(function (k) { var v = o[k]; if (Array.isArray(v) && v.length && typeof v[0] === 'string') return '<div><b>' + esc(k) + '</b><ul class="ul">' + v.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>'; if (v && typeof v === 'object') return '<div><b>' + esc(k) + '</b><pre>' + esc(JSON.stringify(v, null, 1)) + '</pre></div>'; return '<div><b>' + esc(k) + '</b>: ' + esc(v) + '</div>'; }).join('');
+  return Object.keys(o).map(function (k) { var v = o[k]; if (k === 'model_response') return v ? '<details><summary>Saved model response (for troubleshooting; not evidence)</summary><pre class="note" style="white-space:pre-wrap">' + esc(v) + '</pre></details>' : ''; if (Array.isArray(v) && v.length && typeof v[0] === 'string') return '<div><b>' + esc(k) + '</b><ul class="ul">' + v.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>'; if (v && typeof v === 'object') return '<div><b>' + esc(k) + '</b><pre>' + esc(JSON.stringify(v, null, 1)) + '</pre></div>'; return '<div><b>' + esc(k) + '</b>: ' + esc(v) + '</div>'; }).join('');
 }
 var TIER = { official_oem: ['g', 'Official OEM'], authorized_distributor: ['t', 'Authorized distributor'], independent_catalog: ['x', 'Independent catalog'], aftermarket_maker: ['x', 'Aftermarket maker'], search_lead: ['y', 'Unverified lead'] };
 function lookupPlate(o) {
