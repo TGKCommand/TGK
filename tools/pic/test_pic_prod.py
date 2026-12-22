@@ -212,6 +212,9 @@ with sync_playwright() as p:
     pg.fill('#rj-chassis', '4M'); pg.fill('#rj-ref', '120'); pg.fill('#rj-cx', '40'); pg.click('#rj-go'); pg.wait_for_timeout(300)
     body = (st['posts'][0] if st['posts'] else {}).get('p', {})   # the database function takes ONE json argument named p: an unwrapped body must fail this test
     ok('REAL: start-job calls pi_start_research with the vehicle, category and your inputs (and asked first)', body.get('input', {}).get('model') == 'Q7' and body['input'].get('user') == {'reference_price': 120.0, 'complexity': 40.0} and body.get('category_slug') == 'air-suspension-lowering-links' and len(st['dialogs']) == 1, body)
+    pg.evaluate("() => { S.data.projects = []; S.data.jobs = []; S.prefill = {id:'veh-selected', make:'Audi', model:'Q7', chassis_code:'4M'}; render(); }")
+    pg.click('#rj-go'); pg.wait_for_timeout(300)
+    ok('REAL: a job started from a selected vehicle sends that vehicle id', st['posts'][-1].get('p', {}).get('input', {}).get('vehicle_id') == 'veh-selected', st['posts'][-1])
     pg.evaluate("() => { S.data.projects = [{id:'p-busy', title:'busy', input:{make:'audi', model:'Q7', chassis_code:'4M'}, created_at:'2026-01-01'}]; S.data.jobs = [{id:'j-busy', project_id:'p-busy', status:'running'}]; render(); }")
     before = len(st['posts']); pg.fill('#rj-make', 'Audi'); pg.fill('#rj-model', 'Q7'); pg.fill('#rj-chassis', '4M'); pg.fill('#rj-yf', ''); pg.fill('#rj-yt', ''); pg.click('#rj-go'); pg.wait_for_timeout(300)
     ok('SAFETY: a second job for a vehicle that is already queued or running is not started', len(st['posts']) == before and 'already queued or running' in pg.text_content('#rj-msg'), pg.text_content('#rj-msg'))

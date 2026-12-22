@@ -779,6 +779,7 @@ async function startJob() {
   if (g('rj-chassis')) inp.chassis_code = g('rj-chassis');
   var usr = {}; if (g('rj-ref')) usr.reference_price = Number(g('rj-ref')); if (g('rj-cx')) usr.complexity = Number(g('rj-cx')); if (Object.keys(usr).length) inp.user = usr;
   if (g('rj-yf')) inp.year_from = Number(g('rj-yf')); if (g('rj-yt')) inp.year_to = Number(g('rj-yt'));
+  if (S.prefill && S.prefill.id) inp.vehicle_id = S.prefill.id;   // the database uses it only if make, model, chassis and years still match
   if (!inp.make || !inp.model) { msg.textContent = 'Make and model are required.'; return; }
   if (inp.year_from && inp.year_to && inp.year_from > inp.year_to) { msg.textContent = 'Year from is after year to.'; return; }
   var busy = activeJobFor(inp);
@@ -806,7 +807,7 @@ document.addEventListener('click', function (e) {
   else if (t.dataset.xcand) { S.sel.xcand = t.dataset.xcand; render(); }
   else if (t.dataset.xpair) xrefDetail(t.dataset.xpair);
   else if (t.dataset.compClass) { S.filt.pc = t.dataset.compClass; S.filt.pf = 'all'; S.filt.pq = ''; S.view = 'parts'; render(); }
-  else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
+  else if (t.dataset.more) { var mv = vById(t.dataset.more); S.prefill = mv ? { id: mv.id, make: mv.make, model: mv.model, chassis_code: mv.chassis_code, year_from: mv.year_from, year_to: mv.year_to } : null; S.filt.alljobs = false; S.view = 'research'; render(); }
   else if (t.id === 'jobsall') { S.filt.alljobs = !S.filt.alljobs; render(); }
   else if (t.id === 'rj-go') startJob();
   else if (t.id === 'dclose' || t.id === 'shade') closeDrawer();
