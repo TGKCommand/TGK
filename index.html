@@ -3286,6 +3286,13 @@ html[data-theme="dark"] body #view-projects .pw-pcard-new :is(.pw-pcard-new-plus
 html[data-theme="dark"] body #view-projects .pw-add-stage,html[data-theme="dark"] body #view-projects .pw-cat-newcol{color:#c3ccd3!important;border-color:#56606a!important}
 html[data-theme="dark"] body #pw-detail .oo-tabs{background:transparent!important}
 </style>
+<style id="pw-hold-css">
+.pw-hold-mini{flex:0 0 42px;align-self:flex-start;min-height:200px;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0;border:1px solid rgba(217,119,6,.35);border-top:3px solid #D97706;border-radius:8px;background:rgba(217,119,6,.08);color:#D97706;cursor:pointer}
+.pw-hold-mini span{writing-mode:vertical-rl;font-weight:800;letter-spacing:.12em}
+.pw-hold-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:12px;opacity:.85}
+.pw-hold-foot button,.pw-hold-btn{border:1px solid #D97706;background:transparent;color:#D97706;border-radius:6px;padding:5px 12px;font-weight:700;cursor:pointer}
+.pw-hold-btn{align-self:flex-start;margin:0 0 12px}
+</style>
 </head>
 <body>
 <div id="cc-login" style="display:none">
@@ -17413,6 +17420,7 @@ window.pwRenderBoard=function(){
   if(sEl)sEl.innerHTML='<span class="pw-sp pw-sp-b">'+tot+' Total</span><span class="pw-sp pw-sp-t">'+act+' Active</span><span class="pw-sp pw-sp-g">'+dn+' Done</span>';
   var kb=document.getElementById('pw-kanban');if(!kb)return;
   kb.innerHTML='';
+  var held=[];
   S.cols.forEach(function(col){
     var tasks=col.tasks.map(function(id){return S.tasks[id];}).filter(Boolean);
     if(_srchQ)tasks=tasks.filter(function(t){
@@ -17430,6 +17438,8 @@ window.pwRenderBoard=function(){
     if(_filters.assignee)tasks=tasks.filter(function(t){var a=_filters.assignee,open=_stageSubs(t,col.id).filter(function(x){return !x.done;});return t.assignee===a||((t.stageOwners||{})[col.id]===a)||open.some(function(x){return (x.assignee||'')===a||(!x.assignee&&!(t.stageOwners||{})[col.id]&&col.responsible===a);})||(col.responsible===a&&!(t.stageOwners||{})[col.id]&&!open.some(function(x){return x.assignee;}));});
     if(_filters.tag)tasks=tasks.filter(function(t){return(t.tags||[]).indexOf(_filters.tag)>=0;});
     tasks=tasks.filter(_inSub);
+    tasks.forEach(function(t){if(t.hold)held.push({t:t,col:col});});
+    tasks=tasks.filter(function(t){return !t.hold;});
     var _colEl=_mkCol(col,tasks);kb.appendChild(_colEl);
     (function(){
       var live=tasks.filter(function(t){return t.sku&&t.sku.status==='active';}).length;
@@ -17444,7 +17454,43 @@ window.pwRenderBoard=function(){
   var btn=document.createElement('button');
   btn.className='pw-add-stage';btn.innerHTML='<span style="font-size:var(--t-xl)">+</span> Add Stage';
   btn.onclick=pwAddStage;kb.appendChild(btn);
+  if(held.length)kb.insertBefore(_mkHoldCol(held),kb.firstChild);
   _renderFilterBar();_renderDock();
+};
+/* v7.47 On Hold: a flag on the task (task.hold). The task stays in its stage, so Resume puts it straight back. */
+var _holdOpen=false;
+function _mkHoldCol(held){
+  var el=document.createElement('div');
+  if(!_holdOpen){
+    el.className='pw-hold-mini';el.title='On Hold - click to open';
+    el.innerHTML='<b>'+held.length+'</b><span>ON HOLD</span>';
+    el.onclick=function(){_holdOpen=true;pwRenderBoard();};
+    return el;
+  }
+  el.className='pw-col';el.style.setProperty('--cc','#D97706');
+  el.innerHTML='<div class="pw-col-hdr" style="border-color:#D97706;cursor:pointer" title="Click to minimize"><div class="pw-col-dot"></div><span class="pw-col-name">On Hold</span><span class="pw-col-cnt">'+held.length+'</span></div><div class="pw-col-body"></div>';
+  el.querySelector('.pw-col-hdr').onclick=function(){_holdOpen=false;pwRenderBoard();};
+  var body=el.querySelector('.pw-col-body');
+  held.forEach(function(h){
+    var c=_mkCard(h.t,h.col.id);c.draggable=false;
+    var f=document.createElement('div');f.className='pw-hold-foot';
+    f.innerHTML='<span>From '+_esc(h.col.name)+'</span><button type="button">&#9654; Resume</button>';
+    f.querySelector('button').onclick=function(e){e.stopPropagation();pwToggleHold(h.t.id);};
+    c.appendChild(f);
+    c.addEventListener('click',function(e){if(!e.target.closest('button,label'))pwEditCard(h.t.id);});
+    body.appendChild(c);
+  });
+  return el;
+}
+function _holdBtn(t){
+  var b=document.getElementById('pw-ep-hold');if(!b)return;
+  b.innerHTML=t&&t.hold?'&#9654; Resume (on hold)':'&#10074;&#10074; Put on hold';
+}
+window.pwToggleHold=function(id){
+  id=id||_epId;var t=_gs().tasks[id];if(!t)return;
+  t.hold=t.hold?null:{at:new Date().toISOString()};
+  _la(t,t.hold?'Put on hold':'Resumed from hold');
+  _save();pwRenderBoard();if(id===_epId)_holdBtn(t);
 };
 function _mkCol(col,tasks){
   var el=document.createElement('div');
@@ -17648,6 +17694,7 @@ window.pwEditCard=function(taskId){
   var ttl=document.getElementById('pw-ep-ttl');
   if(ttl){ttl.value=task.title;ttl.style.height='auto';setTimeout(function(){ttl.style.height=ttl.scrollHeight+'px';},0);}
   // Stage select
+  _holdBtn(S.tasks[_epId]);
   var colSel=document.getElementById('pw-ep-col');if(colSel)colSel.innerHTML=S.cols.map(function(c){return'<option value="'+c.id+'"'+(c.id===curColId?' selected':'')+'>'+_esc(c.name)+'</option>';}).join('');
   var subSel=document.getElementById('pw-ep-sub');if(subSel){var _cs=_taskSub(task);subSel.innerHTML='<option value="">Unfiled</option>'+_subsOf(S).map(function(x){return'<option value="'+x.id+'"'+(x.id===_cs?' selected':'')+'>'+_esc(x.name)+'</option>';}).join('');}
   // Priority select
@@ -19241,7 +19288,7 @@ function _mwCalc(C,me){
   ((C&&C.boards)||[]).forEach(function(b){
     var d=b.data;if(!d||!d.cols||!d.tasks)return;var n=0;
     d.cols.forEach(function(col){(col.tasks||[]).forEach(function(id){
-      var t=d.tasks[id];if(!t)return;
+      var t=d.tasks[id];if(!t||t.hold)return; /* v7.47 on hold */
       var owners=t.stageOwners||{},ownerId=owners[col.id]||'';
       var open=(t.subtasks||[]).filter(function(x){return x.stage===col.id&&!x.done;});
       var mineSubs=open.filter(function(x){return (x.assignee||'')===me||(!x.assignee&&!ownerId&&col.responsible===me);});
@@ -19628,7 +19675,7 @@ window.pwStartPolling=function(){
   if(!window._pwSyncWired){
     window._pwSyncWired=true;
     var _ov=document.getElementById('pw-ep-ov');
-    if(_ov)['input','change','click'].forEach(function(ev){_ov.addEventListener(ev,function(e){if(e.target&&e.target.closest&&e.target.closest('#pw-ep-save'))return;window._pwEPDirty=true;},true);});
+    if(_ov)['input','change','click'].forEach(function(ev){_ov.addEventListener(ev,function(e){if(e.target&&e.target.closest&&e.target.closest('#pw-ep-save,#pw-ep-hold'))return;window._pwEPDirty=true;},true);});
     document.addEventListener('visibilitychange',function(){if(!document.hidden&&_pollTimer)pwSyncNow(false);});
     window.addEventListener('storage',function(ev){ // another tab in this same browser saved
       if(ev.key!==PW_KEY||!ev.newValue||_pwEditing())return;
@@ -20613,6 +20660,7 @@ window.pwMoveTo=function(dest){
             <div class="pw-ep-field"><label class="pw-ep-lbl">Stage</label><select class="pw-ep-sel" id="pw-ep-col"></select></div>
             <div class="pw-ep-field"><label class="pw-ep-lbl">Priority</label><select class="pw-ep-sel" id="pw-ep-pri"></select></div>
           </div>
+          <button type="button" id="pw-ep-hold" class="pw-hold-btn" onclick="pwToggleHold()">&#10074;&#10074; Put on hold</button>
           <div class="pw-ep-field"><label class="pw-ep-lbl">Sub-project (car or job)</label><select class="pw-ep-sel" id="pw-ep-sub"></select></div>
           <div class="pw-ep-2col">
             <div class="pw-ep-field"><label class="pw-ep-lbl">Assignee</label><select class="pw-ep-sel" id="pw-ep-asgn"></select></div>
@@ -22129,7 +22177,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.46'; /* v7.46: variants are added by hand (suffix + optional name); no preset Street/Track. v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.47'; /* v7.47: On Hold for Project Workflow. v7.46: variants are added by hand (suffix + optional name); no preset Street/Track. v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
