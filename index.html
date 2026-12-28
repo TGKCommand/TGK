@@ -1244,8 +1244,11 @@ html body #view-projects input.pw-sub-cb:checked::after,html body #view-projects
 .pw-vchip.o{background:#EEF0F3;color:#42526E;border-color:#C9CFD9}
 .pw-vrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pw-vopt{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:2px;border:1px solid rgba(128,128,128,.45);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-.pw-vopt.on{border-color:#2ABFAA}
 .pw-vopt input{appearance:auto!important;-webkit-appearance:checkbox!important;width:14px!important;height:14px!important;min-height:0!important;padding:0!important;margin:0!important;accent-color:#2ABFAA}
+.pw-vin{font:inherit;font-size:12px;height:28px;min-height:0!important;padding:0 8px!important;border-radius:2px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;box-sizing:border-box}
+.pw-vin-sfx{width:74px!important;text-transform:uppercase}
+.pw-vin-name{width:130px!important}
+.pw-vrm{border:0;background:none;color:inherit;opacity:.55;cursor:pointer;font-size:14px;line-height:1;padding:0}
 .pw-vadd{font-size:12px;font-weight:600;color:#1E9C8B;background:none;border:0;cursor:pointer;padding:4px 2px;white-space:nowrap}
 .pw-vlist{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;opacity:.7;margin-top:4px}
 .pw-vtbl{width:100%;border-collapse:collapse}
@@ -17309,7 +17312,6 @@ window.pwLaunchOpen=function(which){
 var _fskuTimer=null;
 function _fskuNorm(v){return String(v||'').trim().toUpperCase().replace(/\s+/g,'');}
 /* ── variants: one card, one base Finished SKU, several full SKUs (base-S, base-T, ...) ── */
-var _VSTD=[{sfx:'S',label:'Street'},{sfx:'T',label:'Track'}];
 function _vars(t){return (t&&t.variants||[]).filter(function(v){return v&&v.sfx;});}
 /* if a ticked variant's suffix was typed on the end of the base, take it off so it is not doubled */
 function _baseSku(v,vars){var b=_fskuNorm(v);(vars||[]).forEach(function(x){var e='-'+x.sfx;if(b.length>e.length&&b.slice(-e.length)===e)b=b.slice(0,-e.length);});return b;}
@@ -17320,7 +17322,7 @@ function _skuList(t,base,vars){
   return vars.map(function(v){return{sku:base+'-'+v.sfx,sfx:v.sfx,label:v.label||v.sfx};});
 }
 function _skuText(t){return _skuList(t).map(function(x){return x.sku;}).join(', ');}
-function _vchip(v){return'<span class="pw-vchip'+(v.sfx==='S'?'':v.sfx==='T'?' t':' o')+'">'+_esc(v.label||v.sfx)+'</span>';}
+function _vchip(v){return'<span class="pw-vchip">'+_esc(v.label||v.sfx)+'</span>';}
 function _fskuDup(sku,selfId){
   var C=_gc(),hit='';
   C.boards.forEach(function(b){Object.keys(b.data.tasks||{}).forEach(function(k){var t=b.data.tasks[k];if(t&&t.id!==selfId&&_skuList(t).some(function(x){return x.sku===sku;}))hit=t.title||'another task';});});
@@ -17331,24 +17333,22 @@ function _dupNote(list,selfId){
   for(var i=0;i<list.length;i++){var d=_fskuDup(list[i].sku,selfId);if(d)return(list[i].sfx?list[i].sku+' is also':'Also')+' used on "'+d+'"';}
   return'';
 }
-/* checkbox row used by the quick edit panel and Full Details; fn = name of the global change handler */
+/* variant list + add row, used by the quick edit panel and Full Details; fn = name of the global change handler */
 function _varPicker(vars,fn){
-  var all=_VSTD.concat(vars.filter(function(v){return v.sfx!=='S'&&v.sfx!=='T';}));
-  return'<div class="pw-vrow">'+all.map(function(o){var on=vars.some(function(v){return v.sfx===o.sfx;});return'<label class="pw-vopt'+(on?' on':'')+'"><input type="checkbox"'+(on?' checked':'')+' data-sfx="'+_esc(o.sfx)+'" data-label="'+_esc(o.label)+'" onchange="'+fn+'(this.dataset.sfx,this.dataset.label,this.checked)">'+_esc(o.label)+' (-'+_esc(o.sfx)+')</label>';}).join('')
-    +'<button type="button" class="pw-vadd" onclick="'+fn+'()">+ Other</button></div>';
+  var enter='onkeydown="if(event.key===\'Enter\'){event.preventDefault();pwVarAdd(this,\''+fn+'\')}"';
+  return(vars.length?'<div class="pw-vrow" style="margin-bottom:6px">'+vars.map(function(v){return'<span class="pw-vopt">'+_esc(v.label||v.sfx)+' (-'+_esc(v.sfx)+')<button type="button" class="pw-vrm" title="Remove variant" data-sfx="'+_esc(v.sfx)+'" onclick="'+fn+'(this.dataset.sfx,\'\',false)">&#215;</button></span>';}).join('')+'</div>':'')
+    +'<div class="pw-vrow pw-vaddrow"><input class="pw-vin pw-vin-sfx" placeholder="Suffix" maxlength="12" autocomplete="off" '+enter+'><input class="pw-vin pw-vin-name" placeholder="Name (optional)" maxlength="30" autocomplete="off" '+enter+'><button type="button" class="pw-vadd" onclick="pwVarAdd(this,\''+fn+'\')">+ Add variant</button></div>';
 }
-/* returns the new variant list; with no suffix it asks for a custom one */
+window.pwVarAdd=function(el,fn){
+  var row=el.closest('.pw-vaddrow'),sfx=_fskuNorm(row.querySelector('.pw-vin-sfx').value).replace(/^-+/,'').replace(/[^A-Z0-9-]/g,'');
+  if(!sfx){row.querySelector('.pw-vin-sfx').focus();return;}
+  window[fn](sfx,row.querySelector('.pw-vin-name').value.trim(),true);
+};
+/* returns the new variant list, in the order they were added */
 function _varChange(vars,sfx,label,on){
-  if(!sfx){
-    sfx=_fskuNorm(prompt('Variant suffix (the part after the dash, e.g. R):')||'').replace(/^-+/,'').replace(/[^A-Z0-9-]/g,'');
-    if(!sfx)return null;
-    var std=_VSTD.filter(function(v){return v.sfx===sfx;})[0];
-    label=std?std.label:((prompt('Variant name:',sfx)||'').trim()||sfx);on=true;
-  }
-  var out=vars.filter(function(v){return v.sfx!==sfx;});
-  if(on)out.push({sfx:sfx,label:label||sfx});
-  var rank=function(v){return v.sfx==='S'?0:v.sfx==='T'?1:2;};
-  return out.sort(function(a,b){return rank(a)-rank(b);});
+  if(!on)return vars.filter(function(v){return v.sfx!==sfx;});
+  var v={sfx:sfx,label:label||sfx},has=vars.some(function(x){return x.sfx===sfx;});
+  return has?vars.map(function(x){return x.sfx===sfx?v:x;}):vars.concat([v]);
 }
 /* looks the SKU up in the ERP (assemblies, then parts) and records the result on the task */
 function _fskuRun(taskId,sku){
@@ -17375,8 +17375,7 @@ var _epVars=[];
 function _renderEPVars(){var el=document.getElementById('pw-ep-vars');if(el)el.innerHTML=_varPicker(_epVars,'pwEPVar');}
 function _epList(){return _skuList(null,_baseSku((document.getElementById('pw-ep-fsku')||{}).value,_epVars),_epVars);}
 window.pwEPVar=function(sfx,label,on){
-  var next=_varChange(_epVars,sfx,label,on);if(!next)return;
-  _epVars=next;window._pwEPDirty=true;_renderEPVars();pwFskuInput();
+  _epVars=_varChange(_epVars,sfx,label,on);window._pwEPDirty=true;_renderEPVars();pwFskuInput();
 };
 window.pwFskuInput=function(){
   var inp=document.getElementById('pw-ep-fsku');if(!inp)return;
@@ -17767,6 +17766,7 @@ window.pwSaveEP=function(){
   var S=_gs(),task=S.tasks[_epId];if(!task)return;
   task.subtasks=_epSubs.slice();
   var _soSel=document.getElementById('pw-ep-sown');if(_soSel){task.stageOwners=task.stageOwners||{};if(_soSel.value)task.stageOwners[_epCol]=_soSel.value;else delete task.stageOwners[_epCol];}
+  var _pend=document.querySelector('#pw-ep-vars .pw-vin-sfx');if(_pend&&_pend.value.trim())pwVarAdd(_pend,'pwEPVar');
   var _fs=_baseSku((document.getElementById('pw-ep-fsku')||{}).value,_epVars);
   var _skuWas=_skuText(task),_fsChanged=_fs!==_fskuNorm(task.finishedSku);
   task.finishedSku=_fs;task.variants=_epVars.slice();
@@ -18933,7 +18933,7 @@ window.pwDetF=function(field,val){
   if(_asTimer)clearTimeout(_asTimer);
   _asTimer=setTimeout(function(){_autoCommit();},150);
 };
-window.pwDetVar=function(sfx,label,on){if(!_sd)return;var next=_varChange(_vars(_sd),sfx,label,on);if(next)pwDetF('variants',next);};
+window.pwDetVar=function(sfx,label,on){if(!_sd)return;pwDetF('variants',_varChange(_vars(_sd),sfx,label,on));};
 function _autoCommit(){
   if(!_dtid||!_sd)return;
   var S=_gs();
@@ -22129,7 +22129,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.45'; /* v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.46'; /* v7.46: variants are added by hand (suffix + optional name); no preset Street/Track. v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
