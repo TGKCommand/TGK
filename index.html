@@ -1238,6 +1238,21 @@ html body #view-projects input.pw-sub-cb:checked::after,html body #view-projects
 .pw-fsku.ok{background:#E3F6EC;border-color:#9AD8B8}
 .pw-fsku.warn{background:#FEF3C7;border-color:#F5D27A}
 .pw-fsku.bad{background:#FEE2E2;border-color:#F5A3A3}
+.pw-fsku{flex-wrap:wrap}
+.pw-vchip{display:inline-block;font-size:10px;font-weight:700;line-height:1.5;padding:0 6px;border-radius:2px;background:#E3F5F2;color:#12776A;border:1px solid #9FDCD3;white-space:nowrap}
+.pw-vchip.t{background:#FFF0E0;color:#9A4D00;border-color:#F5C48E}
+.pw-vchip.o{background:#EEF0F3;color:#42526E;border-color:#C9CFD9}
+.pw-vrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pw-vopt{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:2px;border:1px solid rgba(128,128,128,.45);font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pw-vopt.on{border-color:#2ABFAA}
+.pw-vopt input{appearance:auto!important;-webkit-appearance:checkbox!important;width:14px!important;height:14px!important;min-height:0!important;padding:0!important;margin:0!important;accent-color:#2ABFAA}
+.pw-vadd{font-size:12px;font-weight:600;color:#1E9C8B;background:none;border:0;cursor:pointer;padding:4px 2px;white-space:nowrap}
+.pw-vlist{font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;opacity:.7;margin-top:4px}
+.pw-vtbl{width:100%;border-collapse:collapse}
+.pw-vtbl th{text-align:left;font-size:11px;text-transform:uppercase;opacity:.6;padding:6px 6px 6px 0;border-bottom:1px solid rgba(128,128,128,.28)}
+.pw-vtbl td{padding:9px 6px 9px 0;border-bottom:1px solid rgba(128,128,128,.2);font-size:13px;vertical-align:top}
+.pw-vtbl td b{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+@media(max-width:600px){.pw-vtbl thead{display:none}.pw-vtbl tr,.pw-vtbl td{display:block}.pw-vtbl tr{padding:8px 0;border-bottom:1px solid rgba(128,128,128,.28)}.pw-vtbl td{border:0;padding:2px 0}.pw-vtbl td[data-l]::before{content:attr(data-l)": ";opacity:.6}}
 .pw-sub-asg{max-width:110px;font-size:11px;border:1px solid #DFE1E6;border-radius:5px;padding:3px 4px;background:#fff;color:#172B4D;font-family:var(--font)}
 details.pw-sub-other{margin-top:8px;border-top:1px dashed #DFE1E6;padding-top:6px}
 details.pw-sub-other summary{cursor:pointer;font-size:var(--t-sm);font-weight:600;color:#6B778C;padding:3px 0}
@@ -3222,6 +3237,7 @@ html:root:not([data-theme="dark"]):has(#view-home.active) body,html:root:not([da
 .pw-lch-btn{height:30px;padding:0 12px;border-radius:6px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit;font:600 12px var(--font,inherit);cursor:pointer;white-space:nowrap}
 .pw-lch-btn:hover{border-color:#2ABFAA}
 .pw-lch-chk{display:flex;align-items:center;gap:8px;font-size:13px;padding:8px 0 4px 38px;cursor:pointer}
+.pw-lch-chk input{width:14px!important;height:14px!important;min-height:0!important;padding:0!important;margin:0!important;flex:none}
 .pw-lch-warn{margin-top:8px;padding:10px 12px;border-radius:6px;background:rgba(224,123,40,.16);color:#E07B28;font-size:13px;font-weight:600}
 .pw-lch-note{margin-top:10px;font-size:12px;opacity:.6}
 </style>
@@ -17213,7 +17229,8 @@ function _stageDone(task,colId,i,curIdx){
 /* ── Launch panel: is the Finished SKU in the ERP, live on the website, and done in Fitment? ── */
 var _LCH={};
 /* Fitment: rows in the Fitment tool's own "fitments" table for this SKU (part number, variant SKU, or its product handle) */
-function _fitCount(sku){
+function _fitCount(sku,parent){
+  var shared=parent?'&or=(variant_sku.is.null,variant_sku.eq.)':'';
   var apiKey=(typeof TGK_SB_JWT!=='undefined')?TGK_SB_JWT:TGK_SB_KEY,token=null;
   try{var s0=JSON.parse(localStorage.getItem('tgk_cc_session')||'{}');if(s0&&s0.access_token)token=s0.access_token;}catch(e){}
   var hdr={'apikey':apiKey,'Authorization':'Bearer '+(token||apiKey),'Prefer':'count=exact','Range-Unit':'items','Range':'0-0'};
@@ -17221,35 +17238,45 @@ function _fitCount(sku){
   function total(r){if(!r.ok)throw new Error('HTTP '+r.status);var cr=r.headers.get('content-range')||'';var m=cr.match(/\/(\d+)$/);return r.json().then(function(b){return m?parseInt(m[1],10):(Array.isArray(b)?b.length:0);});}
   return fetch(base+'fitments?select=id&or=(pn.eq.'+q+',variant_sku.eq.'+q+')',{headers:hdr}).then(total).then(function(n){
     if(n>0)return n;
+    var viaBase=parent?fetch(base+'fitments?select=id&pn=eq.'+encodeURIComponent(parent)+shared,{headers:hdr}).then(total):Promise.resolve(0);
+    return viaBase.then(function(m){if(m>0)return m;
     return fetch(base+'fit_products?select=handle&sku=eq.'+q+'&limit=1',{headers:hdr}).then(function(r){return r.ok?r.json():[];}).then(function(rows){
       if(!rows||!rows.length||!rows[0].handle)return 0;
-      return fetch(base+'fitments?select=id&handle=eq.'+encodeURIComponent(rows[0].handle),{headers:hdr}).then(total);
+      return fetch(base+'fitments?select=id&handle=eq.'+encodeURIComponent(rows[0].handle)+shared,{headers:hdr}).then(total);
+    });
     });
   });
 }
-function _launchCheck(taskId,force){
-  var S=_gs(),t=S.tasks[taskId]||(_sd&&_sd.id===taskId?_sd:null),sku=_fskuNorm(t&&t.finishedSku),c=_LCH[taskId];
-  if(!force&&c&&c.sku===sku&&Date.now()-c.at<60000)return c;
-  var rec={sku:sku,at:Date.now(),erp:{s:'wait'},web:{s:'wait'},fit:{s:'wait'}};_LCH[taskId]=rec;
-  if(!sku){rec.erp={s:'no'};rec.web={s:'no'};rec.fit={s:'no'};rec.p=Promise.resolve(rec);return rec;}
-  var pe=_erpFetchPart(sku).then(function(r){rec.erp=r?{s:'ok',note:(r.description||'Found in the ERP')}:{s:'no'};}).catch(function(){rec.erp={s:'err',note:'Could not reach the ERP'};});
-  var pf=_fitCount(sku).then(function(n){rec.fit=n>0?{s:'ok',note:n+' fitment'+(n===1?'':'s')+' attached to this SKU'}:{s:'no'};}).catch(function(){rec.fit={s:'err',note:'Could not read the Fitment tool data'};});
-  var pw=(async function(){
-    try{
-      if(!window.shpEnsureStatus||!window.shpCall){rec.web={s:'err',note:'Shopify link is not loaded'};return;}
-      var cfg=await window.shpEnsureStatus();if(!cfg||!cfg.ok){rec.web={s:'err',note:'Shopify is not connected'};return;}
-      var j=await window.shpCall({action:'search',query:sku}),hit=(j.products||[]).filter(function(p){return(p.skus||[]).some(function(x){return _fskuNorm(x)===sku;});})[0];
-      if(!hit)rec.web={s:'no',note:'No Shopify product has this SKU'};
-      else if(String(hit.status||'').toUpperCase()==='ACTIVE')rec.web={s:'ok',note:'Live: '+(hit.title||'product')};
-      else rec.web={s:'no',note:'On Shopify but not live ('+String(hit.status||'draft').toLowerCase()+')'};
-    }catch(e){rec.web={s:'err',note:e.message||'Could not check Shopify'};}
-  })();
-  rec.p=Promise.all([pe,pw,pf]).then(function(){if(_dtab==='launch'&&_dtid===taskId&&_sd&&document.getElementById('pw-dpane'))_renderPane();return rec;});
+function _launchCheck(taskId,force,task){
+  var S=_gs(),t=task||S.tasks[taskId]||(_sd&&_sd.id===taskId?_sd:null),list=_skuList(t),parent=_vars(t).length?_fskuNorm(t.finishedSku):'',key=list.map(function(x){return x.sku;}).join('|'),c=_LCH[taskId];
+  if(!force&&c&&c.key===key&&Date.now()-c.at<60000)return c;
+  var rec={key:key,at:Date.now(),list:[]};_LCH[taskId]=rec;
+  var all=list.map(function(v){
+    var sku=v.sku,it={sku:sku,sfx:v.sfx,label:v.label,erp:{s:'wait'},web:{s:'wait'},fit:{s:'wait'}};rec.list.push(it);
+    var pe=_erpFetchPart(sku).then(function(r){it.erp=r?{s:'ok',note:(r.description||'Found in the ERP')}:{s:'no'};}).catch(function(){it.erp={s:'err',note:'Could not reach the ERP'};});
+    var pf=_fitCount(sku,parent).then(function(n){it.fit=n>0?{s:'ok',note:n+' fitment'+(n===1?'':'s')+' attached to this SKU'}:{s:'no'};}).catch(function(){it.fit={s:'err',note:'Could not read the Fitment tool data'};});
+    var pw=(async function(){
+      try{
+        if(!window.shpEnsureStatus||!window.shpCall){it.web={s:'err',note:'Shopify link is not loaded'};return;}
+        var cfg=await window.shpEnsureStatus();if(!cfg||!cfg.ok){it.web={s:'err',note:'Shopify is not connected'};return;}
+        var j=await window.shpCall({action:'search',query:sku}),hit=(j.products||[]).filter(function(p){return(p.skus||[]).some(function(x){return _fskuNorm(x)===sku;});})[0];
+        if(!hit)it.web={s:'no',note:'No Shopify product has this SKU'};
+        else if(String(hit.status||'').toUpperCase()==='ACTIVE')it.web={s:'ok',note:'Live: '+(hit.title||'product')};
+        else it.web={s:'no',note:'On Shopify but not live ('+String(hit.status||'draft').toLowerCase()+')'};
+      }catch(e){it.web={s:'err',note:e.message||'Could not check Shopify'};}
+    })();
+    return Promise.all([pe,pw,pf]);
+  });
+  rec.p=Promise.all(all).then(function(){if(_dtab==='launch'&&_dtid===taskId&&_sd&&document.getElementById('pw-dpane'))_renderPane();return rec;});
   return rec;
 }
+function _missingFor(t,it){
+  var m=[];if(it.erp.s==='no')m.push('SKU not in the ERP');if(it.web.s==='no')m.push('not live on the website');if(!(t.launch&&t.launch.fitDone)&&it.fit.s!=='ok'&&it.fit.s!=='err')m.push('no fitment for this SKU');return m;
+}
 function _launchMissing(t,r){
-  var sku=_fskuNorm(t&&t.finishedSku);if(!sku)return['the Finished SKU is not set'];
-  var m=[];if(r&&r.erp&&r.erp.s==='no')m.push('SKU not in the ERP');if(r&&r.web&&r.web.s==='no')m.push('not live on the website');if(!(t.launch&&t.launch.fitDone)&&!(r&&r.fit&&(r.fit.s==='ok'||r.fit.s==='err')))m.push('no fitment for this SKU');return m;
+  if(!_fskuNorm(t&&t.finishedSku))return['the Finished SKU is not set'];
+  var out=[];((r&&r.list)||[]).forEach(function(it){var m=_missingFor(t,it);if(m.length)out.push((it.sfx?it.label+': ':'')+m.join(', '));});
+  return out;
 }
 function _lchToast(msg){var d=document.getElementById('pw-lch-toast');if(!d){d=document.createElement('div');d.id='pw-lch-toast';d.style.cssText='position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#8a5a00;color:#fff;padding:10px 16px;border-radius:6px;font:600 13px/1.35 system-ui,sans-serif;z-index:100001;max-width:90vw;box-shadow:0 4px 14px rgba(0,0,0,.3)';document.body.appendChild(d);}d.textContent=msg;d.style.display='block';clearTimeout(d._h);d._h=setTimeout(function(){d.style.display='none';},7000);}
 /* warn only: moving into the last stage with something not ready shows a heads-up and logs it, but the move still happens */
@@ -17258,10 +17285,10 @@ function _launchWarn(taskId,toColId){
   var t=S.tasks[taskId];if(!t)return;
   var rec=_launchCheck(taskId,true);
   rec.p.then(function(){var tt=_gs().tasks[taskId];if(!tt)return;var miss=_launchMissing(tt,rec);if(!miss.length)return;
-    _lchToast('Heads up: "'+(tt.title||'Task')+'" moved to '+last.name+' but '+miss.join(', ')+'.');
-    _la(tt,'Moved to '+last.name+' with: '+miss.join(', '));_save();});
+    _lchToast('Heads up: "'+(tt.title||'Task')+'" moved to '+last.name+' but '+miss.join(_vars(tt).length?'; ':', ')+'.');
+    _la(tt,'Moved to '+last.name+' with: '+miss.join(_vars(tt).length?'; ':', '));_save();});
 }
-window.pwLaunchRecheck=function(){if(_sd)_launchCheck(_sd.id,true);_renderPane();};
+window.pwLaunchRecheck=function(){if(_sd)_launchCheck(_sd.id,true,_sd);_renderPane();};
 window.pwLaunchFit=function(on){
   if(!_sd)return;_sd.launch=_sd.launch||{};
   var me=(typeof _mem==='function'&&typeof _myId==='function'&&_mem(_myId()))||null;
@@ -17273,17 +17300,55 @@ window.pwLaunchOpen=function(which){
   if(which==='erp'&&typeof openERP==='function')openERP();
   else if(which==='web'&&typeof showView==='function')showView('launch');
   else if(which==='fit'){
-    var sku=_sd&&_sd.finishedSku;try{if(sku&&navigator.clipboard)navigator.clipboard.writeText(sku);}catch(e){}
+    var rec=_sd&&_LCH[_sd.id],todo=_skuList(_sd),open=((rec&&rec.list)||[]).filter(function(x){return x.fit.s!=='ok';})[0];
+    var sku=open?open.sku:(todo[0]&&todo[0].sku);try{if(sku&&navigator.clipboard)navigator.clipboard.writeText(sku);}catch(e){}
     if(typeof openFitment==='function')openFitment();
     if(sku)_lchToast('Finished SKU '+sku+' copied. Paste it into Fitment.');
   }
 };
 var _fskuTimer=null;
 function _fskuNorm(v){return String(v||'').trim().toUpperCase().replace(/\s+/g,'');}
+/* ── variants: one card, one base Finished SKU, several full SKUs (base-S, base-T, ...) ── */
+var _VSTD=[{sfx:'S',label:'Street'},{sfx:'T',label:'Track'}];
+function _vars(t){return (t&&t.variants||[]).filter(function(v){return v&&v.sfx;});}
+/* if a ticked variant's suffix was typed on the end of the base, take it off so it is not doubled */
+function _baseSku(v,vars){var b=_fskuNorm(v);(vars||[]).forEach(function(x){var e='-'+x.sfx;if(b.length>e.length&&b.slice(-e.length)===e)b=b.slice(0,-e.length);});return b;}
+function _skuList(t,base,vars){
+  base=_fskuNorm(base===undefined?(t&&t.finishedSku):base);vars=vars||_vars(t);
+  if(!base)return[];
+  if(!vars.length)return[{sku:base,sfx:'',label:''}];
+  return vars.map(function(v){return{sku:base+'-'+v.sfx,sfx:v.sfx,label:v.label||v.sfx};});
+}
+function _skuText(t){return _skuList(t).map(function(x){return x.sku;}).join(', ');}
+function _vchip(v){return'<span class="pw-vchip'+(v.sfx==='S'?'':v.sfx==='T'?' t':' o')+'">'+_esc(v.label||v.sfx)+'</span>';}
 function _fskuDup(sku,selfId){
   var C=_gc(),hit='';
-  C.boards.forEach(function(b){Object.keys(b.data.tasks||{}).forEach(function(k){var t=b.data.tasks[k];if(t&&t.id!==selfId&&_fskuNorm(t.finishedSku)===sku)hit=t.title||'another task';});});
+  C.boards.forEach(function(b){Object.keys(b.data.tasks||{}).forEach(function(k){var t=b.data.tasks[k];if(t&&t.id!==selfId&&_skuList(t).some(function(x){return x.sku===sku;}))hit=t.title||'another task';});});
   return hit;
+}
+/* first clash for any of a task's full SKUs, as a message ('' if none) */
+function _dupNote(list,selfId){
+  for(var i=0;i<list.length;i++){var d=_fskuDup(list[i].sku,selfId);if(d)return(list[i].sfx?list[i].sku+' is also':'Also')+' used on "'+d+'"';}
+  return'';
+}
+/* checkbox row used by the quick edit panel and Full Details; fn = name of the global change handler */
+function _varPicker(vars,fn){
+  var all=_VSTD.concat(vars.filter(function(v){return v.sfx!=='S'&&v.sfx!=='T';}));
+  return'<div class="pw-vrow">'+all.map(function(o){var on=vars.some(function(v){return v.sfx===o.sfx;});return'<label class="pw-vopt'+(on?' on':'')+'"><input type="checkbox"'+(on?' checked':'')+' data-sfx="'+_esc(o.sfx)+'" data-label="'+_esc(o.label)+'" onchange="'+fn+'(this.dataset.sfx,this.dataset.label,this.checked)">'+_esc(o.label)+' (-'+_esc(o.sfx)+')</label>';}).join('')
+    +'<button type="button" class="pw-vadd" onclick="'+fn+'()">+ Other</button></div>';
+}
+/* returns the new variant list; with no suffix it asks for a custom one */
+function _varChange(vars,sfx,label,on){
+  if(!sfx){
+    sfx=_fskuNorm(prompt('Variant suffix (the part after the dash, e.g. R):')||'').replace(/^-+/,'').replace(/[^A-Z0-9-]/g,'');
+    if(!sfx)return null;
+    var std=_VSTD.filter(function(v){return v.sfx===sfx;})[0];
+    label=std?std.label:((prompt('Variant name:',sfx)||'').trim()||sfx);on=true;
+  }
+  var out=vars.filter(function(v){return v.sfx!==sfx;});
+  if(on)out.push({sfx:sfx,label:label||sfx});
+  var rank=function(v){return v.sfx==='S'?0:v.sfx==='T'?1:2;};
+  return out.sort(function(a,b){return rank(a)-rank(b);});
 }
 /* looks the SKU up in the ERP (assemblies, then parts) and records the result on the task */
 function _fskuRun(taskId,sku){
@@ -17306,18 +17371,31 @@ function _fskuShow(state,note){
   var m={ok:['#00875A','\u2713 Found in ERP'],missing:['#B45309','\u26a0 Not in ERP yet'],dup:['#B91C1C','\u26a0 Duplicate'],unchecked:['#6B778C','Not verified'],'':['#9CA3AF','']}[state||'']||['#9CA3AF',''];
   el.style.color=m[0];el.textContent=m[1]+(note&&state?' \u2014 '+note:'');
 }
+var _epVars=[];
+function _renderEPVars(){var el=document.getElementById('pw-ep-vars');if(el)el.innerHTML=_varPicker(_epVars,'pwEPVar');}
+function _epList(){return _skuList(null,_baseSku((document.getElementById('pw-ep-fsku')||{}).value,_epVars),_epVars);}
+window.pwEPVar=function(sfx,label,on){
+  var next=_varChange(_epVars,sfx,label,on);if(!next)return;
+  _epVars=next;window._pwEPDirty=true;_renderEPVars();pwFskuInput();
+};
 window.pwFskuInput=function(){
   var inp=document.getElementById('pw-ep-fsku');if(!inp)return;
-  var v=_fskuNorm(inp.value),el=document.getElementById('pw-ep-fsku-st');if(!el)return;
-  if(!v){el.textContent='';return;}
-  var dup=_fskuDup(v,_epId);
-  if(dup){_fskuShow('dup','Also used on "'+dup+'"');return;}
+  var list=_epList(),vl=document.getElementById('pw-ep-vlist'),el=document.getElementById('pw-ep-fsku-st');
+  if(vl)vl.innerHTML=_epVars.length?list.map(function(x){return _esc(x.sku);}).join('<br>'):'';
+  if(!el)return;
+  if(!list.length){el.textContent='';return;}
+  var dup=_dupNote(list,_epId);
+  if(dup){_fskuShow('dup',dup);return;}
   el.style.color='#6B778C';el.textContent='Saved with this task only \u2014 not sent to the ERP';
 };
 window.pwFskuCheckERP=function(){
-  var v=_fskuNorm((document.getElementById('pw-ep-fsku')||{}).value);if(!v)return;
+  var list=_epList();if(!list.length)return;
   var el=document.getElementById('pw-ep-fsku-st');if(el){el.style.color='#6B778C';el.textContent='Looking in the ERP\u2026';}
-  _erpFetchPart(v).then(function(r){_fskuShow(r?'ok':'missing',r?(r.description||''):'(that is fine \u2014 nothing is published from here)');}).catch(function(){_fskuShow('unchecked','');});
+  Promise.all(list.map(function(x){return _erpFetchPart(x.sku);})).then(function(rs){
+    var miss=list.filter(function(x,i){return !rs[i];}).map(function(x){return x.sku;});
+    if(!miss.length)_fskuShow('ok',list.length>1?'all '+list.length+' variants':(rs[0].description||''));
+    else _fskuShow('missing',list.length>1?miss.join(', '):'(that is fine \u2014 nothing is published from here)');
+  }).catch(function(){_fskuShow('unchecked','');});
 };
 window.pwEPAsgSub=function(id,val){var s=_epSubs.find(function(x){return x.id===id;});if(s)s.assignee=val;};
 window.pwEPStageOwner=function(){};
@@ -17343,7 +17421,7 @@ window.pwRenderBoard=function(){
       if(t.title.toLowerCase().indexOf(q)>=0)return true;
       if((t.tags||[]).some(function(g){return g.toLowerCase().indexOf(q)>=0;}))return true;
       if((t.description||'').toLowerCase().indexOf(q)>=0)return true;
-      if((t.finishedSku||'').toLowerCase().indexOf(q)>=0)return true;
+      if((t.finishedSku||'').toLowerCase().indexOf(q)>=0||_skuText(t).toLowerCase().indexOf(q)>=0)return true;
       if(t.sku&&((t.sku.num||'').toLowerCase().indexOf(q)>=0||(t.sku.cat||'').toLowerCase().indexOf(q)>=0))return true;
       if((t.bom||[]).some(function(b){return(b.comp||'').toLowerCase().indexOf(q)>=0||(b.pn||'').toLowerCase().indexOf(q)>=0||(b.supplier||'').toLowerCase().indexOf(q)>=0;}))return true;
       if(t.vehicle){var v=t.vehicle;if([v.make,v.model,v.year,v.plate,v.vin].some(function(x){return(x||'').toLowerCase().indexOf(q)>=0;}))return true;}
@@ -17479,7 +17557,7 @@ function _mkCard(task,colId){
     else nextHtml='<div class="pw-next pw-next-done">\u2713 Tasks complete<span class="pw-next-n">'+_ss.length+'/'+_ss.length+'</span></div>';
   }
   var lifeHtml='<div class="pw-life">'+_S8.cols.map(function(c,i){var ck=_stageDone(task,c.id,i,_ci);return'<span class="pw-life-d'+(c.id===colId?' cur':'')+(ck?' ck':'')+'" title="'+_esc(c.name)+(ck?' \u2713':'')+'" style="--lc:'+c.color+'">'+(ck?'\u2713':'')+'</span>';}).join('')+'</div>';
-  var fskuHtml=task.finishedSku?'<div class="pw-fsku'+(task.fskuState==='dup'?' bad':'')+'" title="'+_esc(task.fskuNote||'Finished SKU')+'"><span class="pw-fsku-l">SKU</span><b>'+_esc(task.finishedSku)+'</b>'+'</div>':'';
+  var fskuHtml=task.finishedSku?'<div class="pw-fsku'+(task.fskuState==='dup'?' bad':'')+'" title="'+_esc(task.fskuNote||_skuText(task)||'Finished SKU')+'"><span class="pw-fsku-l">SKU</span><b>'+_esc(task.finishedSku)+'</b>'+_vars(task).map(_vchip).join('')+'</div>':'';
   var _so=_mem((task.stageOwners||{})[colId]||'');if(_so&&_so.id!==task.assignee)av=av+'<div class="pw-av" style="background:'+_so.color+';width:22px;height:22px;font-size:8px;margin-left:-6px;border:2px solid #fff" title="Stage owner: '+_esc(_so.name)+'">'+_esc(_so.initials)+'</div>';
   el.innerHTML='<div class="pw-card-top"><span class="pw-pri" style="background:'+p.bg+';color:'+p.color+'">'+p.label+'</span>'+(tags?tags:'')
     +'<button class="pw-card-dup" data-tid="'+task.id+'" onclick="event.stopPropagation();pwDupCard(this.dataset.tid)" title="Duplicate">⧉</button>'
@@ -17581,7 +17659,8 @@ window.pwEditCard=function(taskId){
   }
   // Assignee
   _epCol=curColId;
-  var fsk=document.getElementById('pw-ep-fsku');if(fsk){fsk.value=task.finishedSku||'';if(task.finishedSku&&task.fskuState==='dup')_fskuShow('dup',task.fskuNote);else{_fskuShow('','');pwFskuInput();}}
+  _epVars=_vars(task).slice();_renderEPVars();
+  var fsk=document.getElementById('pw-ep-fsku');if(fsk){fsk.value=task.finishedSku||'';_fskuShow('','');pwFskuInput();}
   var asnSel=document.getElementById('pw-ep-asgn');if(asnSel)asnSel.innerHTML='<option value="">Unassigned</option>'+_team.map(function(m){return'<option value="'+m.id+'"'+(m.id===task.assignee?' selected':'')+'>'+_esc(m.name)+'</option>';}).join('');
   _renderEPOwner();
   // Deadline
@@ -17688,8 +17767,10 @@ window.pwSaveEP=function(){
   var S=_gs(),task=S.tasks[_epId];if(!task)return;
   task.subtasks=_epSubs.slice();
   var _soSel=document.getElementById('pw-ep-sown');if(_soSel){task.stageOwners=task.stageOwners||{};if(_soSel.value)task.stageOwners[_epCol]=_soSel.value;else delete task.stageOwners[_epCol];}
-  var _fs=_fskuNorm((document.getElementById('pw-ep-fsku')||{}).value);
-  if(_fs!==_fskuNorm(task.finishedSku)){_la(task,_fs?'Finished SKU \u2192 '+_fs:'Finished SKU cleared');task.finishedSku=_fs;task.fskuState='';task.fskuNote='';var _dp=_fs?_fskuDup(_fs,_epId):'';if(_dp){task.fskuState='dup';task.fskuNote='Also used on "'+_dp+'"';}}
+  var _fs=_baseSku((document.getElementById('pw-ep-fsku')||{}).value,_epVars);
+  var _skuWas=_skuText(task),_fsChanged=_fs!==_fskuNorm(task.finishedSku);
+  task.finishedSku=_fs;task.variants=_epVars.slice();
+  if(_fsChanged||_skuText(task)!==_skuWas){_la(task,_fs?'Finished SKU \u2192 '+_skuText(task):'Finished SKU cleared');task.fskuState='';task.fskuNote='';var _dp=_dupNote(_skuList(task),_epId);if(_dp){task.fskuState='dup';task.fskuNote=_dp;}}
   // Title
   var ttl=(document.getElementById('pw-ep-ttl')||{}).value||'';if(ttl.trim()&&ttl.trim()!==task.title){_la(task,'Title \u2192 "'+ttl.trim()+'"');task.title=ttl.trim();}
   // Stage
@@ -17950,7 +18031,8 @@ var updates=t.updates||[];var tabDefs=[{id:'description',label:'Description'},{i
     +'<div class="oo-frow"><span class="oo-flbl">Priority</span><select class="oo-fsel" onchange="pwDetF(\'priority\',this.value)">'+priOpts+'</select></div>'
     +'<div class="oo-frow"><span class="oo-flbl">Assignees</span><div class="oo-fval">'+avHtml+'<div id="oo-assign-picker" style="display:none;margin-top:8px"><select class="oo-fsel" id="oo-asgn-sel" onchange="pwDetF(\'assignee\',this.value);document.getElementById(\'oo-assign-picker\').style.display=\'none\';window._renderDet()">'+asnOpts+'</select></div></div></div>'
     +'<div class="oo-frow"><span class="oo-flbl">Deadline</span><input type="date" class="oo-finp" value="'+_esc(t.deadline||'')+'" onchange="pwDetF(\'deadline\',this.value)"></div>'
-    +'<div class="oo-frow"><span class="oo-flbl">Finished SKU</span><input type="text" class="oo-finp" style="text-transform:uppercase" placeholder="e.g. TGK-0412" value="'+_esc(t.finishedSku||'')+'" onchange="pwDetF(\'finishedSku\',this.value)"></div>'    +'<div class="oo-frow" style="align-items:flex-start"><span class="oo-flbl">Watchers</span><div class="oo-fval"><div class="oo-watcher-row">'+watcherHtml+'</div></div></div>'
+    +'<div class="oo-frow"><span class="oo-flbl">Finished SKU</span><input type="text" class="oo-finp" style="text-transform:uppercase" placeholder="e.g. TGK-0412" value="'+_esc(t.finishedSku||'')+'" onchange="pwDetF(\'finishedSku\',this.value)"></div>'
+    +'<div class="oo-frow" style="align-items:flex-start"><span class="oo-flbl">Variants</span><div class="oo-fval">'+_varPicker(_vars(t),'pwDetVar')+(_vars(t).length?'<div class="pw-vlist" id="pw-dvlist">'+_skuList(t).map(function(x){return _esc(x.sku);}).join('<br>')+'</div>':'')+'</div></div>'    +'<div class="oo-frow" style="align-items:flex-start"><span class="oo-flbl">Watchers</span><div class="oo-fval"><div class="oo-watcher-row">'+watcherHtml+'</div></div></div>'
     +'<div class="oo-frow" style="align-items:flex-start;padding-top:8px"><span class="oo-flbl">Tags</span><div class="oo-fval" style="display:flex;flex-wrap:wrap;align-items:center">'+tagHtml+'<input id="oo-tag-inp" style="display:none;background:rgba(255,255,255,.08);border:1px solid #2ABFAA;border-radius:var(--r-sm);padding:3px 8px;font-size:var(--t-sm);color:#ddd;font-family:var(--font);outline:none;width:110px" placeholder="Tag name..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();pwDetAddTag();}" onblur="pwDetAddTag()"></div></div>'
     +'</div>'
     // Tabs
@@ -18131,7 +18213,7 @@ function _renderPane(){
     var bd=t.bundle||{on:false,items:[]},bi=bd.items||[],isB=_isBundle(t);
     h='<label class="pw-bun-chk"><input type="checkbox" '+(isB?'checked ':'')+'onchange="pwBundleToggle(this.checked)"><span><b>This product is a bundle / kit</b><br><small>Adds a yellow <i>Bundle</i> tag to the task. The Master SKU is the Finished SKU.</small></span></label>';
     if(isB){
-      h+='<div class="pw-bun-master"><label>Master SKU <span>(= Finished SKU, the kit on the website)</span></label><div class="pw-bun-ro">'+(t.finishedSku?_esc(t.finishedSku):'<i style="color:#9CA3AF">Not set yet \u2014 type the Finished SKU on the task</i>')+'</div></div>'
+      h+='<div class="pw-bun-master"><label>Master SKU <span>(= Finished SKU, the kit on the website)</span></label><div class="pw-bun-ro">'+(t.finishedSku?_esc(_skuText(t)):'<i style="color:#9CA3AF">Not set yet \u2014 type the Finished SKU on the task</i>')+'</div></div>'
         +'<div class="pw-bun-hd"><span style="flex:1">SKU in kit</span><span style="width:84px">Qty</span><span style="width:26px"></span></div>'
         +(bi.length?bi.map(function(x){return'<div class="pw-bun-row"><input class="pw-bun-inp pw-bun-sku" value="'+_esc(x.sku||'')+'" placeholder="Finished SKU" onchange="pwBundleItem(\''+x.id+'\',\'sku\',this.value,this)"><input class="pw-bun-inp pw-bun-qty" type="number" min="1" step="1" value="'+_esc(x.qty||1)+'" onchange="pwBundleItem(\''+x.id+'\',\'qty\',this.value,this)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();this.blur();pwBundleAdd()}"><button class="pw-bun-del" title="Remove" onclick="pwBundleDel(\''+x.id+'\')">&#x2715;</button></div>';}).join(''):'<div style="color:#9CA3AF;font-style:italic;font-size:var(--t-sm);padding:6px 0">No SKUs in this kit yet.</div>')
         +'<button class="oo-sub-add" onclick="pwBundleAdd()">+ Add another SKU</button>'
@@ -18139,18 +18221,31 @@ function _renderPane(){
     }
   }
   else if(_dtab==='launch'){
-    var lc=_launchCheck(t.id),sku0=_fskuNorm(t.finishedSku),LD=t.launch||{};
+    var lc=_launchCheck(t.id,false,t),sku0=_fskuNorm(t.finishedSku),LD=t.launch||{};
     function _lrow(icon,col,title,note,btn){return '<div class="pw-lch-row"><span class="pw-lch-ic" style="color:'+col+'">'+icon+'</span><div class="pw-lch-t"><b>'+title+'</b><small>'+note+'</small></div>'+btn+'</div>';}
     function _lst(r,okNote,noNote){if(!sku0)return['\u25CB','#97A0AF','Set the Finished SKU first'];if(!r||r.s==='wait')return['\u22EF','#97A0AF','Checking...'];if(r.s==='ok')return['\u2713','#00A87E',r.note||okNote];if(r.s==='err')return['!','#E07B28',r.note||'Could not check right now'];return['\u25CB','#E07B28',r.note||noNote];}
-    var e1=_lst(lc.erp,'Found in the ERP','Not found in the ERP yet'),e2=_lst(lc.web,'Live on Shopify','Not live on Shopify yet');
-    var e3=_lst(lc.fit,'Fitment found','No vehicles attached in the Fitment tool yet'),fitOk=!!LD.fitDone||(sku0&&lc.fit&&lc.fit.s==='ok');
+    var one=lc.list[0]||{},multi=_vars(t).length>0&&!!sku0;
+    var e1=_lst(one.erp,'Found in the ERP','Not found in the ERP yet'),e2=_lst(one.web,'Live on Shopify','Not live on Shopify yet');
+    var e3=_lst(one.fit,'Fitment found','No vehicles attached in the Fitment tool yet'),fitOk=!!LD.fitDone||(sku0&&one.fit&&one.fit.s==='ok');
     var miss=_launchMissing(t,lc);
-    h='<div class="pw-lch"><div class="pw-lch-hd"><b>Launch</b><span class="pw-lch-sku">'+(t.finishedSku?'Finished SKU: '+_esc(t.finishedSku):'No Finished SKU yet')+'</span><span style="flex:1"></span><span class="pw-lch-pill'+(miss.length?' warn':' ok')+'">'+(miss.length?(3-miss.length<0?0:3-miss.length)+' of 3 ready':'All 3 ready')+'</span><button class="pw-lch-btn" onclick="pwLaunchRecheck()">Re-check</button></div>'
+    var total=multi?lc.list.length:3,ready=multi?total-miss.length:Math.max(0,3-((_missingFor(t,one.erp?one:{erp:{},web:{},fit:{}})).length));
+    if(!sku0){total=3;ready=0;}
+    function _cell(r,label,okTxt,noTxt){var x=_lst(r,'',''),txt=!r||r.s==='wait'?'Checking...':r.s==='ok'?okTxt:r.s==='err'?'Could not check':noTxt;return'<td data-l="'+label+'" style="color:'+x[1]+'" title="'+_esc(x[2])+'">'+x[0]+' '+txt+'</td>';}
+    h='<div class="pw-lch"><div class="pw-lch-hd"><b>Launch</b><span class="pw-lch-sku">'+(t.finishedSku?'Finished SKU: '+_esc(t.finishedSku):'No Finished SKU yet')+'</span><span style="flex:1"></span><span class="pw-lch-pill'+(miss.length?' warn':' ok')+'">'+(miss.length?ready+' of '+total+' ready':'All '+total+' ready')+'</span><button class="pw-lch-btn" onclick="pwLaunchRecheck()">Re-check</button></div>';
+    if(multi){
+      h+='<table class="pw-vtbl"><thead><tr><th>Variant</th><th>SKU in ERP</th><th>Website</th><th>Fitment</th></tr></thead><tbody>'
+        +lc.list.map(function(it){var f=LD.fitDone&&it.fit.s!=='ok'?{s:'ok',note:'Marked done by hand'}:it.fit;return'<tr><td>'+_vchip(it)+' <b>'+_esc(it.sku)+'</b></td>'+_cell(it.erp,'SKU in ERP','Found','Not found')+_cell(it.web,'Website','Live','Not live')+_cell(f,'Fitment',LD.fitDone&&it.fit.s!=='ok'?'Done by hand':'Attached','None yet')+'</tr>';}).join('')
+        +'</tbody></table>'
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px"><button class="pw-lch-btn" onclick="pwLaunchOpen(\'erp\')">Open ERP</button><button class="pw-lch-btn" onclick="pwLaunchOpen(\'web\')">Open Product Pages</button><button class="pw-lch-btn" onclick="pwLaunchOpen(\'fit\')">Open Fitment</button></div>';
+    }else{
+      h+=''
       +_lrow(e1[0],e1[1],'SKU in ERP',_esc(e1[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'erp\')">Open ERP</button>')
       +_lrow(e2[0],e2[1],'Website',_esc(e2[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'web\')">Open Product Pages</button>')
-      +_lrow(fitOk?'\u2713':e3[0],fitOk?'#00A87E':e3[1],'Fitment',LD.fitDone&&!(lc.fit&&lc.fit.s==='ok')?('Marked done'+(LD.fitBy?' by '+_esc(LD.fitBy):'')+' by hand'):_esc(e3[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'fit\')">Open Fitment</button>')
-      +'<label class="pw-lch-chk"><input type="checkbox" '+(LD.fitDone?'checked ':'')+'onchange="pwLaunchFit(this.checked)"> Mark fitment done by hand (only if the check above cannot see it)</label>'
-      +(miss.length?'<div class="pw-lch-warn">Not ready: '+_esc(miss.join(', '))+'. You can still move this task to the last stage, but it will be flagged.</div>':'')
+      +_lrow(fitOk?'\u2713':e3[0],fitOk?'#00A87E':e3[1],'Fitment',LD.fitDone&&!(lc.fit&&lc.fit.s==='ok')?('Marked done'+(LD.fitBy?' by '+_esc(LD.fitBy):'')+' by hand'):_esc(e3[2]),'<button class="pw-lch-btn" onclick="pwLaunchOpen(\'fit\')">Open Fitment</button>');
+    }
+    h+=''
+      +'<label class="pw-lch-chk"><input type="checkbox" '+(LD.fitDone?'checked ':'')+'onchange="pwLaunchFit(this.checked)"> Mark fitment done by hand'+(multi?' for all variants':'')+' (only if the check above cannot see it)</label>'
+      +(miss.length?'<div class="pw-lch-warn">Not ready: '+_esc(miss.join(multi?'; ':', '))+'. You can still move this task to the last stage, but it will be flagged.</div>':'')
       +'<div class="pw-lch-note">All three statuses are read from the tools themselves. Nothing here changes the ERP, Shopify or Fitment.</div></div>';
   }
   else if(_dtab==='blocked'){
@@ -18832,11 +18927,13 @@ window.pwDetF=function(field,val){
   else if(field==='deadline'){_sd.deadline=val;if(val)_la(_sd,'Deadline: '+_fd(val));}
   else if(field==='progress'){_sd.progress=val;}
   else if(field==='description'){_sd.description=val;}
-  else if(field==='finishedSku'){var _fv=_fskuNorm(val);if(_fv!==_fskuNorm(_sd.finishedSku)){_la(_sd,_fv?'Finished SKU \u2192 '+_fv:'Finished SKU cleared');_sd.finishedSku=_fv;_sd.fskuState='';_sd.fskuNote='';var _dp2=_fv?_fskuDup(_fv,_sd.id):'';if(_dp2){_sd.fskuState='dup';_sd.fskuNote='Also used on "'+_dp2+'"';}}}
+  else if(field==='finishedSku'){var _fv=_baseSku(val,_vars(_sd));if(_fv!==_fskuNorm(_sd.finishedSku)){_sd.finishedSku=_fv;_la(_sd,_fv?'Finished SKU \u2192 '+_skuText(_sd):'Finished SKU cleared');_sd.fskuState='';_sd.fskuNote='';var _dp2=_dupNote(_skuList(_sd),_sd.id);if(_dp2){_sd.fskuState='dup';_sd.fskuNote=_dp2;}var _vl=document.getElementById('pw-dvlist');if(_vl)_vl.innerHTML=_skuList(_sd).map(function(x){return _esc(x.sku);}).join('<br>');if(_dtab==='launch')_renderPane();}}
+  else if(field==='variants'){_sd.variants=val;_sd.finishedSku=_baseSku(_sd.finishedSku,val);_la(_sd,'Variants: '+(val.map(function(v){return v.label;}).join(', ')||'none'));var _dp3=_dupNote(_skuList(_sd),_sd.id);_sd.fskuState=_dp3?'dup':'';_sd.fskuNote=_dp3;setTimeout(_renderDet,0);}
   // Auto-save: immediately for select fields, debounced for text
   if(_asTimer)clearTimeout(_asTimer);
   _asTimer=setTimeout(function(){_autoCommit();},150);
 };
+window.pwDetVar=function(sfx,label,on){if(!_sd)return;var next=_varChange(_vars(_sd),sfx,label,on);if(next)pwDetF('variants',next);};
 function _autoCommit(){
   if(!_dtid||!_sd)return;
   var S=_gs();
@@ -19097,7 +19194,7 @@ window.pwDupCard=function(taskId){
   copy.title=task.title+' (copy)';
   copy.sku={num:'',cat:task.sku?task.sku.cat:'',msrp:'',wholesale:'',cost:'',barcode:'',status:'draft',weight:''};
   copy.logs=[{id:_uid(),type:'action',text:'Duplicated from "'+task.title+'"',user:_myId(),ts:_now()}];
-  copy.stageEnteredAt=_now();copy.finishedSku='';copy.fskuState='';copy.fskuNote='';
+  copy.stageEnteredAt=_now();copy.finishedSku='';copy.variants=[];copy.fskuState='';copy.fskuNote='';
   (copy.files||[]).forEach(function(f){delete f.dataUrl;});
   S.tasks[newId]=copy;
   var col=S.cols.find(function(c){return c.tasks.indexOf(taskId)>=0;})||S.cols[0];
@@ -19742,7 +19839,7 @@ window.pwExportBoard=function(){
         t.title||'', col.name, (PRI[t.priority]||{}).label||t.priority||'',
         m?m.name:'', t.deadline||'', (t.progress||0),
         bomCost.toFixed(2), t.sku?t.sku.num||'':'', t.sku?t.sku.status||'draft':'draft',
-        t.finishedSku||'', (function(){var ss=_stageSubs(t,col.id);return ss.filter(function(x){return x.done;}).length+'/'+ss.length;})(),
+        _skuText(t), (function(){var ss=_stageSubs(t,col.id);return ss.filter(function(x){return x.done;}).length+'/'+ss.length;})(),
         (_isBundle(t)?(t.finishedSku||''):''), ((t.bundle&&t.bundle.items)||[]).map(function(x){return x.qty+'x '+x.sku;}).join('; '), (t.tags||[]).join('; '),
         (t.description||'').replace(/\n/g,' ')
       ]);
@@ -20523,7 +20620,7 @@ window.pwMoveTo=function(dest){
           </div>
           <div class="pw-ep-2col">
             <div class="pw-ep-field"><label class="pw-ep-lbl" id="pw-ep-sown-lbl">Stage owner</label><select class="pw-ep-sel" id="pw-ep-sown"></select></div>
-            <div class="pw-ep-field"><label class="pw-ep-lbl">Finished SKU</label><input class="pw-ep-sel" id="pw-ep-fsku" placeholder="e.g. TGK-0412" autocomplete="off" oninput="pwFskuInput()" style="text-transform:uppercase"><div style="font-size:11px;margin-top:3px;min-height:14px"><span id="pw-ep-fsku-st"></span> <a href="#" onclick="pwFskuCheckERP();return false" style="color:#1E9C8B;font-weight:600;white-space:nowrap">Check in ERP</a></div></div>
+            <div class="pw-ep-field"><label class="pw-ep-lbl">Finished SKU</label><input class="pw-ep-sel" id="pw-ep-fsku" placeholder="e.g. TGK-0412" autocomplete="off" oninput="pwFskuInput()" style="text-transform:uppercase"><div style="font-size:11px;margin-top:3px;min-height:14px"><span id="pw-ep-fsku-st"></span> <a href="#" onclick="pwFskuCheckERP();return false" style="color:#1E9C8B;font-weight:600;white-space:nowrap">Check in ERP</a></div><div id="pw-ep-vars" style="margin-top:4px"></div><div class="pw-vlist" id="pw-ep-vlist"></div></div>
           </div>
           <div class="pw-ep-field">
             <label class="pw-ep-lbl">Progress &nbsp;<span id="pw-ep-pv" style="font-weight:700;color:var(--text2);font-size:var(--t-sm);text-transform:none;letter-spacing:0"></span></label>
@@ -22032,7 +22129,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.44'; /* v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.45'; /* v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
