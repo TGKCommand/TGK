@@ -205,7 +205,7 @@ td pre,.db pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);
 <div id="toast" aria-live="polite"></div>
 <script>
 'use strict';
-var PIC_VERSION = 'v1.1.2';
+var PIC_VERSION = 'v1.1.3';
 /* ---- the ONE project this tool may talk to. Anything else is refused. ---- */
 var PROD_REF = 'piamamighqiielfztgic';
 var SB_URL = 'https://' + PROD_REF + '.supabase.co';
@@ -878,6 +878,44 @@ try { if (window.parent !== window) window.parent.postMessage({ type: 'tgk-tool-
 window.PIC_TEST = { matchState: matchState, applTag: applTag, esc: esc, safeUrl: safeUrl, whyStatus: whyStatus, jwtPayload: jwtPayload, SB_URL: function () { return SB_URL; }, tokenProblem: tokenProblem };
 (function () { var t = 'light'; try { t = localStorage.getItem('tgk-cc-theme') || 'light'; } catch (e) {} document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light'); window.addEventListener('storage', function (e) { if (e.key === 'tgk-cc-theme') document.documentElement.setAttribute('data-theme', e.newValue === 'dark' ? 'dark' : 'light'); }); })();
 boot();
+</script>
+<style id="tgk-phone-cards">
+/* phones only: nothing slides sideways */
+@media (max-width:768px){
+ html body table.mc,html body table.mc>tbody{display:block!important;width:100%!important;min-width:0!important}
+ html body table.mc>thead{display:none!important}
+ html body table.mc>tbody>tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;position:relative;padding:12px!important;border:1px solid var(--mc-bd,#d4d7db)!important;margin:0 0 10px;height:auto!important}
+ html body table.mc>tbody>tr[hidden],html body table.mc>tbody>tr[style*="display:none"],html body table.mc>tbody>tr[style*="display: none"]{display:none!important}
+ html body table.mc>tbody>tr>td{display:block!important;position:static!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;padding:0!important;border:0!important;text-align:left!important;white-space:normal!important;overflow-wrap:anywhere}
+ html body table.mc>tbody>tr>td[data-lb]::before{content:attr(data-lb);display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;opacity:.65;margin-bottom:2px;line-height:1.3}
+ html body table.mc>tbody>tr>td.mw,html body table.mc>tbody>tr>td[colspan]{grid-column:1/-1}
+ html body table.mc>tbody>tr>td.mn{display:none!important}
+ html body table.mc>tbody>tr>td.mk{position:absolute!important;top:10px;right:10px;z-index:1}
+ html body table.mc>tbody>tr>td.mk+td{padding-right:44px!important}
+ html body table.mc>tbody>tr>td.mb{display:flex!important;flex-wrap:wrap;gap:8px;align-items:center}
+ html body select,html body input,html body textarea{max-width:100%!important}
+ html body .ov{overflow-x:visible!important}html body #main select{min-width:0!important}html body #main button{white-space:normal!important;max-width:100%}
+}
+</style>
+<script id="tgk-phone-cards-js">
+/* Phones: gives every table cell its column name; the styles above turn the rows into cards. Nothing runs above 768px. */
+(function(){'use strict';var mq=window.matchMedia('(max-width:768px)'),q=false;
+ function set(e,k,v){if(e.classList.contains(k)!==!!v)e.classList.toggle(k,!!v);}
+ function run(){q=false;document.querySelectorAll('table').forEach(function(t){
+  var hr=t.tHead&&t.tHead.rows[t.tHead.rows.length-1];if(!hr||hr.cells.length<3||t.closest('.no-cards,[contenteditable]')){return;}
+  set(t,'mc',mq.matches);if(!mq.matches)return;
+  var n=[].map.call(hr.cells,function(h){return h.querySelector('input')?'':h.textContent.replace(/[\u21C5\u21F5\u2191\u2193\u25B2\u25BC\u21F3]/g,'').trim();});
+  [].forEach.call(t.tBodies,function(b){[].forEach.call(b.rows,function(r){[].forEach.call(r.cells,function(c,i){
+   if(c.colSpan>1)return;var x=c.textContent.trim(),ck=c.querySelector('input[type=checkbox]'),ct=c.querySelector('button,select,input:not([type=checkbox]),img,svg,a,.bt,.fm-btn');
+   if(ck&&!x){set(c,'mk',true);return;}
+   var none=!ct&&!ck&&(x===''||x==='\u2014'||x==='-');set(c,'mn',none);if(none)return;
+   var bt=!n[i]&&!!c.querySelector('button');set(c,'mb',bt);
+   if(n[i]){if(c.getAttribute('data-lb')!==n[i])c.setAttribute('data-lb',n[i]);}else if(c.hasAttribute('data-lb'))c.removeAttribute('data-lb');
+   set(c,'mw',bt||x.length>24||!!c.querySelector('select,input:not([type=checkbox])')||c.querySelectorAll('button').length>1);
+  });});});});}
+ function ask(){if(!q){q=true;requestAnimationFrame(run);}}
+ function start(){new MutationObserver(ask).observe(document.body,{childList:true,subtree:true});if(mq.addEventListener)mq.addEventListener('change',ask);ask();}
+ if(document.body)start();else document.addEventListener('DOMContentLoaded',start);})();
 </script>
 </body>
 </html>

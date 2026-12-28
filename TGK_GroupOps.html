@@ -229,7 +229,7 @@ pre.sql{margin:0;padding:12px;background:#14171a;color:#d1fae5;border-radius:2px
               workspace rows tgk_social_post_* (Social Publisher)                    - read only (reuse captions)
               anthropic-proxy edge function         - AI wording + web-search group discovery
    ==================================================================================================== */
-var TGK_GROUPOPS_VERSION = 'v1.8';   /* v1.8: optional "Only these models" on a group (needs one SQL line: go_groups.models); the post planner flags groups whose models do not match the post. v1.7: add team members to a brand-new group before it is saved (they are saved with the group). v1.6: platform boxes open a checkbox list as you type - tick several matches at once (group form, post planner, group finder). Group panel: Team box at the top to add any employee to the group and change or remove their status. v1.5: Undo / Redo for every saved change (header buttons, Ctrl+Z / Ctrl+Y); every table column sorts on click. v1.4: setup SQL adds go_groups.alt_keys for the browser helper (TGK Group Ops Helper v0.1); no change to how the tool works. v1.3: Results tab (orders per group / person / post from Shopify); Group Finder folded in (deep link #find, leftover check, tags + last-posted carried over). v1.2: same website skin as the other Command Center tools (Saira, plates, slanted chips, TGK badge); tables fit their cards, no scroll boxes inside cards. v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
+var TGK_GROUPOPS_VERSION = 'v1.9';   /* v1.9: phone layout. v1.8: optional "Only these models" on a group (needs one SQL line: go_groups.models); the post planner flags groups whose models do not match the post. v1.7: add team members to a brand-new group before it is saved (they are saved with the group). v1.6: platform boxes open a checkbox list as you type - tick several matches at once (group form, post planner, group finder). Group panel: Team box at the top to add any employee to the group and change or remove their status. v1.5: Undo / Redo for every saved change (header buttons, Ctrl+Z / Ctrl+Y); every table column sorts on click. v1.4: setup SQL adds go_groups.alt_keys for the browser helper (TGK Group Ops Helper v0.1); no change to how the tool works. v1.3: Results tab (orders per group / person / post from Shopify); Group Finder folded in (deep link #find, leftover check, tags + last-posted carried over). v1.2: same website skin as the other Command Center tools (Saira, plates, slanted chips, TGK badge); tables fit their cards, no scroll boxes inside cards. v1.1: Find groups takes typed make / model / chassis / anything (suggestions from Fitment, no forced drop-down) */
 var SB_URL = 'https://piamamighqiielfztgic.supabase.co';
 var SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';
 var GO_TRUST = /^https:\/\/([a-z0-9-]+\.)*tgkmotorsport\.com$|^https:\/\/tgkcommand\.github\.io$/i;
@@ -2061,6 +2061,44 @@ function mpClose() {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+</script>
+<style id="tgk-phone-cards">
+/* phones only: nothing slides sideways */
+@media (max-width:768px){
+ html body table.mc,html body table.mc>tbody{display:block!important;width:100%!important;min-width:0!important}
+ html body table.mc>thead{display:none!important}
+ html body table.mc>tbody>tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;position:relative;padding:12px!important;border:1px solid var(--mc-bd,#d4d7db)!important;margin:0 0 10px;height:auto!important}
+ html body table.mc>tbody>tr[hidden],html body table.mc>tbody>tr[style*="display:none"],html body table.mc>tbody>tr[style*="display: none"]{display:none!important}
+ html body table.mc>tbody>tr>td{display:block!important;position:static!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;padding:0!important;border:0!important;text-align:left!important;white-space:normal!important;overflow-wrap:anywhere}
+ html body table.mc>tbody>tr>td[data-lb]::before{content:attr(data-lb);display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;opacity:.65;margin-bottom:2px;line-height:1.3}
+ html body table.mc>tbody>tr>td.mw,html body table.mc>tbody>tr>td[colspan]{grid-column:1/-1}
+ html body table.mc>tbody>tr>td.mn{display:none!important}
+ html body table.mc>tbody>tr>td.mk{position:absolute!important;top:10px;right:10px;z-index:1}
+ html body table.mc>tbody>tr>td.mk+td{padding-right:44px!important}
+ html body table.mc>tbody>tr>td.mb{display:flex!important;flex-wrap:wrap;gap:8px;align-items:center}
+ html body select,html body input,html body textarea{max-width:100%!important}
+ html body .ov{overflow-x:visible!important}html body #main select{min-width:0!important;width:100%!important}
+}
+</style>
+<script id="tgk-phone-cards-js">
+/* Phones: gives every table cell its column name; the styles above turn the rows into cards. Nothing runs above 768px. */
+(function(){'use strict';var mq=window.matchMedia('(max-width:768px)'),q=false;
+ function set(e,k,v){if(e.classList.contains(k)!==!!v)e.classList.toggle(k,!!v);}
+ function run(){q=false;document.querySelectorAll('table').forEach(function(t){
+  var hr=t.tHead&&t.tHead.rows[t.tHead.rows.length-1];if(!hr||hr.cells.length<3||t.closest('.no-cards,[contenteditable]')){return;}
+  set(t,'mc',mq.matches);if(!mq.matches)return;
+  var n=[].map.call(hr.cells,function(h){return h.querySelector('input')?'':h.textContent.replace(/[\u21C5\u21F5\u2191\u2193\u25B2\u25BC\u21F3]/g,'').trim();});
+  [].forEach.call(t.tBodies,function(b){[].forEach.call(b.rows,function(r){[].forEach.call(r.cells,function(c,i){
+   if(c.colSpan>1)return;var x=c.textContent.trim(),ck=c.querySelector('input[type=checkbox]'),ct=c.querySelector('button,select,input:not([type=checkbox]),img,svg,a,.bt,.fm-btn');
+   if(ck&&!x){set(c,'mk',true);return;}
+   var none=!ct&&!ck&&(x===''||x==='\u2014'||x==='-');set(c,'mn',none);if(none)return;
+   var bt=!n[i]&&!!c.querySelector('button');set(c,'mb',bt);
+   if(n[i]){if(c.getAttribute('data-lb')!==n[i])c.setAttribute('data-lb',n[i]);}else if(c.hasAttribute('data-lb'))c.removeAttribute('data-lb');
+   set(c,'mw',bt||x.length>24||!!c.querySelector('select,input:not([type=checkbox])')||c.querySelectorAll('button').length>1);
+  });});});});}
+ function ask(){if(!q){q=true;requestAnimationFrame(run);}}
+ function start(){new MutationObserver(ask).observe(document.body,{childList:true,subtree:true});if(mq.addEventListener)mq.addEventListener('change',ask);ask();}
+ if(document.body)start();else document.addEventListener('DOMContentLoaded',start);})();
 </script>
 </body>
 </html>
