@@ -2271,11 +2271,20 @@ var TGK_SB_KEY = 'sb_publishable_JHTuiKlkCD_EHoyDtWtKsQ_gyQ6kgfJ';
 var TGK_SB_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBpYW1hbWlnaHFpaWVsZnp0Z2ljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc4NjkxMzUsImV4cCI6MjA5MzQ0NTEzNX0.YwLflTw6F4cRzmY78QoAY6Zud2IHGVP5xL_yvMFxheA';
 
 // ── Low-level fetch wrapper ───────────────────────────────────
+// [v7.51] Business tables are read with the person's own sign-in, not the public key.
+// The shared workspace store and the AI Guy tables stay as they were.
+var _SB_SIGNED = /^\/rest\/v1\/(sales|tickets|chat_messages)\b/;
 async function sbFetch(path, opts) {
+  var bearer = TGK_SB_KEY;
+  if (_SB_SIGNED.test(path)) {
+    var ss = (typeof _ccFreshSession === 'function') ? await _ccFreshSession(false) : null;
+    if (!ss || !ss.access_token) throw new Error('Not signed in');
+    bearer = ss.access_token;
+  }
   var res = await fetch(TGK_SB_URL + path, Object.assign({
     headers: {
       'apikey':          TGK_SB_KEY,
-      'Authorization':   'Bearer ' + TGK_SB_KEY,
+      'Authorization':   'Bearer ' + bearer,
       'Content-Type':    'application/json',
       'Prefer':          'return=representation'
     }
@@ -11581,7 +11590,6 @@ async function arcAnnounceRecord(name, ft, carName) { // [COMP] post the record 
     if (typeof sbFetch !== 'function' || typeof TGK_SB_KEY === 'undefined') return;
     await sbFetch('/rest/v1/chat_messages', {
       method: 'POST',
-      headers: { 'apikey': TGK_SB_KEY, 'Authorization': 'Bearer ' + TGK_SB_KEY, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
       body: JSON.stringify({ user_email: 'arcade@tgkmotorsport.com', user_name: '\ud83c\udfc1 ARCADE',
         message: name + ' just set a new Autocross record \u2014 ' + ft.toLocaleString() + ' ft in the ' + carName + '!', mentions: [] })
     });
@@ -22180,7 +22188,7 @@ window.ccSkuChanged = function(info){
 </script>
 <script>
 /* Command Center version marker (introduced with the Machined redesign). */
-var TGK_CC_VERSION='v7.50'; /* v7.50: phone layouts for Fitment, Group Ops, Parts Intelligence, Harness Builder, Flow Lab. v7.49: phone layout (project board stacks, menus wrap, SKU Manager fits). v7.48: Put on hold moved to the card panel top bar. v7.47: On Hold for Project Workflow. v7.46: variants are added by hand (suffix + optional name); no preset Street/Track. v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
+var TGK_CC_VERSION='v7.51'; /* v7.51: the home page reads orders and tickets with your own sign-in instead of the public key. v7.50: phone layouts for Fitment, Group Ops, Parts Intelligence, Harness Builder, Flow Lab. v7.49: phone layout (project board stacks, menus wrap, SKU Manager fits). v7.48: Put on hold moved to the card panel top bar. v7.47: On Hold for Project Workflow. v7.46: variants are added by hand (suffix + optional name); no preset Street/Track. v7.45: Project Workflow variants - one card and one base Finished SKU with Street/Track/custom suffixes; per-variant Launch status. v7.44: Parts Intelligence now opens from its absolute production URL with the Command Center sign-in (noAuth:false); sandbox wording removed. v7.43: Parts Intelligence Center (TGK_PartsIntel.html) added as a native tool, opens inside the Command Center like Fitment. v7.42: FB Group Finder folded into Group Ops - its button and card now open Group Ops' finder; the old Finder is still reachable from the sidebar as "Group Finder (old)" and its library is untouched. v7.41: Group Ops (TGK_GroupOps.html) added - Facebook group library, team memberships, post planner and tracker; opens inside the Command Center like Fitment. v7.40: FB Group Finder gets a Catalog tab (vehicle catalog and groups, both ways). v7.39: Fitment is its own file (TGK_Fitment.html), opened inside the Command Center like the other tools */
 (function(){
   function arm(){
     var tb=document.getElementById('cc-topbar');
